@@ -102,7 +102,7 @@ var seen_messages: Array[String] = [] # state.messages as last seen (to spot new
 var seen_messages_ref: Array = [] # ...and which array that was (the rules sometimes replace it)
 var new_game_armed := false # Settings: the first click on "New game" only asks again
 var view_chosen := false # the remembered view (3D by default) was applied at the Landing
-const SETTINGS_FILE := "user://settings.cfg" # remembered between games: the view (3D or 2D)
+const SETTINGS_FILE := "user://settings.cfg" # remembered between games: the view (3D or 2D), music volume (MusicManager reads it too)
 
 # Buttons and panels
 var hud: Control # holds every HUD control, so the Crossing can hide them all at once
@@ -134,6 +134,7 @@ var sunna_requests: Label
 var chronicle_label: Label
 var chronicle_scroll: ScrollContainer
 var new_game_button: Button
+var music_slider: HSlider # Settings: music volume (MusicManager)
 var deal_panel: PanelContainer # every deal with one AI faction (demand, trade, gift, pay for peace)
 var deal_heading: Label
 var deal_buttons: VBoxContainer
@@ -190,6 +191,7 @@ func _ready() -> void:
 		panel.add_theme_stylebox_override("panel", frame_style(PANEL_FRAME_SCALE, 40.0))
 	for heading in [offer_heading, choice_heading, deal_heading]:
 		heading.add_theme_font_override("font", title_font)
+	# TODO (music): there is no main menu yet; when one exists it calls MusicManager.play_menu().
 	state.start_crossing()
 	refresh()
 
@@ -678,12 +680,44 @@ func build_settings_panel() -> void:
 	var box := make_panel("settings", "SETTINGS")
 	view_button = panel_button("", toggle_3d, box)
 	new_game_button = panel_button("New game", on_new_game, box)
+	var music_row := HBoxContainer.new()
+	box.add_child(music_row)
+	var music_label := text_label(14, TEXT, false)
+	music_label.text = "Music"
+	music_label.custom_minimum_size = Vector2(70, 0)
+	music_row.add_child(music_label)
+	music_slider = HSlider.new()
+	music_slider.min_value = 0.0
+	music_slider.max_value = 1.0
+	music_slider.step = 0.05
+	music_slider.value = music().volume if music() != null else 1.0
+	music_slider.focus_mode = Control.FOCUS_NONE
+	music_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	music_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	music_slider.tooltip_text = "Music volume (remembered for your next game)."
+	music_slider.value_changed.connect(on_music_volume)
+	music_row.add_child(music_slider)
 	var help := text_label(13, Color(0.8, 0.78, 0.7))
 	help.text = "V also switches the view (remembered for your next game; 2D is lighter on slow phones).\nIn 3D: drag (or WASD, or one finger) to move, the wheel or a pinch to zoom.\nHover anything to see what it is; on a phone, press and hold."
 	box.add_child(help)
 	var credits := text_label(11, Color(0.65, 0.63, 0.58))
 	credits.text = "Credits. Icons: game-icons.net (Lorc, Delapouite and others), CC BY 3.0. Font: Cinzel, SIL Open Font License. UI art: Nathan."
 	box.add_child(credits)
+
+# The music volume slider: the Music and Stingers buses (MusicManager), remembered.
+func on_music_volume(v: float) -> void:
+	if music() != null:
+		music().set_music_volume(v)
+	if is_real_game():
+		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS_FILE)
+		cfg.set_value("audio", "music", v)
+		cfg.save(SETTINGS_FILE)
+
+# The MusicManager autoload (music_manager.gd), looked up by path so this script
+# still compiles where autoloads aren't loaded (--check-only).
+func music() -> Node:
+	return get_node_or_null("/root/MusicManager") if is_inside_tree() else null
 
 func on_new_game() -> void:
 	if new_game_armed:
@@ -761,6 +795,8 @@ func refresh() -> void:
 			toggle_3d() # 3D is the default view; Settings (or V) switches, and it's remembered
 			return
 	capture_messages()
+	if is_real_game() and music() != null:
+		music().follow(state) # the music reads the state: Crossing, campaign, Sköll's threat, stingers
 	show_popup()
 	for key in panels:
 		panels[key].visible = key == open_panel and not crossing

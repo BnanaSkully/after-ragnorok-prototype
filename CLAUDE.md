@@ -158,6 +158,7 @@ Keep game rules separate from drawing. The game state and rules (map data, terra
 - skoll.gd (class Skoll): everything Sköll does: warnings, coming through a rift (come_through_rift, pick_rift), arrival, walking, attacking cities and units, being driven back, hunting and swallowing the Daughter. Holds a weak link to the GameState ("game")
 - sun_daughter.gd (class SunDaughter): her name, bonuses, Favour rules and state (who holds her, rogue, swallowed)
 - diplomacy.gd (class Diplomacy): the player's relationship with ONE AI faction ("other"): war and peace, alliances (oaths), demands, Trust, that faction's offers, wars and betrayals; numbers are constants at its top. Holds a weak link to the GameState. Wars between AIs, allies answering the call, and the call-to-arms pop-up are in game_state.gd ("War and peace")
+- music_manager.gd: the music (autoload MusicManager, see "Music" above). Only reads the state
 - tests/: headless test scripts (see tests/README.md); NOTES.md: development history and decisions
 - crossing_events.gd: the Crossing's events (text, choices, effects), kept separate so they can be edited without touching game logic
 - Code phases in order: CROSSING, LANDING, PLAYING (PLAYING covers the whole game after the Landing, to turn 40), in GameState.Phase
@@ -207,6 +208,14 @@ Claude's recommendation, waiting on Nathan's choice:
 - AIs obey the same cap and only build an army they can keep paying for
 - Measured (tests/army_test.gd, 150 games, a "strong player" that builds outposts, a Granary and every army it can feed, marches them out and attacks Sköll): armies at the end 10.3 (up to 18) -> 5.7 (mostly 6-7, at most 8); army Strength 39 -> 21; each AI 8.4 -> 5.3 armies. If Sköll came on turn 19: his odds against the strong player's city 56% -> 55%; all its armies attacking him once drive him off 84% -> 74% (each attack is ~20% and a lost attack kills the unit, so it costs about 4-5 armies)
 - Since Part 2 (40-turn games): the strong player meets Sköll at its city about 0.5 times a game and attacks him about 2.7 times; it still ends with about 7 armies
+
+## Music: built (Nathan's brief, 3 Dec)
+
+- music_manager.gd, an autoload (MusicManager in project.godot). View-side only: it reads the state, never changes it. Two AudioStreamPlayers crossfade on the "Music" bus; stingers play on the "Stingers" bus (default_bus_layout.tres). API: play_menu, play_crossing, play_campaign, set_threat(bool), play_stinger(name), set_music_volume(0-1)
+- Tracks in assets/audio (Nathan's): menu_theme (menu, fades out at its end and back in), the_crossing (once; fades out COMPLETELY, CROSSING_FADE_OUT 3 s, before anything else starts: its key clashes), campaign_drone_loop and campaign_mist_loop (take turns every 2-3 plays, 4 s crossfade, CROSSFADE), threat_doom_loop (4 s crossfade in and out), roll_rise/roll_mid/roll_finale stingers (Music bus dips 8 dB over 0.3 s, back over 1.5 s; a stinger while one plays is ignored). Loop is on in the import settings of the three *_loop.ogg files and set in code too. A missing file is skipped
+- Hooks (MusicManager.follow(state), called from main.gd refresh, only in the real game): the Crossing phase -> play_crossing; the Landing and after -> play_campaign; threat while Sköll is loose and hunting your city or within 3 hexes of your city or an outpost (NEAR_LAND); stingers by what changed since the last refresh: roll_finale when Sköll comes through a rift (every time), Sunna rises, she is swallowed, the wolf is slain, the game ends; roll_mid when a city becomes a tributary or is devoured; roll_rise when any war starts (yours or between AIs). TODO: play_menu (no main menu yet)
+- Settings has a Music slider (both buses), remembered in user://settings.cfg ("audio", "music")
+- Headless runs (tests, the warnings check) choose the music but play nothing (MusicManager.silent): a stream playing at quit is reported as leaked. tests/music_test.gd turns it off and checks the rest (30 games: about 3.2 war stingers, 0.2 mid and 4.3 finale a game; threat music on about 6% of turns)
 
 ## Missing 4X mechanics (backlog)
 

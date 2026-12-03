@@ -124,6 +124,13 @@ CLAUDE.md holds the rules for working; this file holds the history.
 - Choices made: the queue takes each turn's Industry income (after upkeep and tribute), not the store, so the store stays for diplomacy and Sunna's requests; buying at once stays 1 to 1 with no premium (a premium would change the whole economy and every AI); the AIs keep buying at once, so simulations are unchanged unless the player queues (identical seeded output on main and the branch); outposts aren't queued (they need a hex)
 - Test lesson: a small event can cost population, which lowers supply below the armies you already have. queue_test first flagged that as "armies over supply"; it now only flags a NEW army built over supply
 
+## Music (2026-12-03)
+
+- Nathan's brief: an autoload MusicManager, two players crossfading on a "Music" bus, stingers on a "Stingers" bus, hooked to existing state only (no new game logic); missing hook points left as TODOs. His tracks are in assets/audio (from his after_ragnarok_audio.zip; the music skips a missing file, and music_test lists it)
+- Choices made: the game has no signals, so MusicManager.follow(state) reads the state after every refresh and compares it with last time (wars, tributaries, devoured, Sköll in, Sunna risen/swallowed, wolf slain, game over). "Near the player's land" = Sköll loose and hunting your city, or within 3 hexes of your city or an outpost (NEAR_LAND). Every time he comes through a rift counts as "arriving" (roll_finale), so about 4 finales a game, mostly his returns
+- Headless runs play nothing (MusicManager.silent): a stream still playing when Godot quits is reported as leaked ("ObjectDB instances leaked"), and a stop needs the audio thread to run once before quitting. The window's close request stops everything first
+- main.gd can't name the autoload directly: --check-only doesn't load autoloads, so it looks it up at /root/MusicManager
+
 ## Ideas parked (see CLAUDE.md "Later")
 
 Faction names, the Daughter's name, Crossing text, small-event and ruin text, a choice when you find a rift (e.g. seal it: changes Sköll, ask first), AIs using fog of war to chase a rogue Daughter, AI landing choice, AI-to-AI diplomacy and trading, combat defence bonus, paying an AI to join your war, mini-games, full rifts (Doom-creatures, seasons, underground travel). The old Long Night design (chain, rogues, warbands) is parked in CLAUDE.md "Later".
