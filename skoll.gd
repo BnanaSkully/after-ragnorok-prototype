@@ -70,10 +70,10 @@ func is_mortal() -> bool:
 	return game.daughter.is_risen() or game.daughter.is_swallowed()
 
 func take_turn() -> void:
-	if game.turn < WARNING_TURN or slain:
+	if game.turn < GameSpeed.at(WARNING_TURN) or slain:
 		return
-	if game.turn < ARRIVAL_TURN:
-		var left: int = ARRIVAL_TURN - game.turn
+	if game.turn < GameSpeed.at(ARRIVAL_TURN):
+		var left: int = GameSpeed.at(ARRIVAL_TURN) - game.turn
 		game.add_message("Howling in the void... Sköll arrives %s." % ("next turn" if left == 1 else "in %d turns" % left))
 		return
 	if not active:
@@ -289,8 +289,8 @@ func drive_back() -> void:
 	pos = HexMap.NO_CELL
 	wounds = 0
 	returns += 1
-	away_until = game.turn + RETURN_TURNS
-	game.add_message("Sköll slinks back into the void. He will return in %d turns, stronger." % RETURN_TURNS)
+	away_until = game.turn + GameSpeed.span(RETURN_TURNS)
+	game.add_message("Sköll slinks back into the void. He will return in %d turns, stronger." % GameSpeed.span(RETURN_TURNS))
 
 # Come out of a random rift and hunt the city it opened toward. The rifts are
 # permanent, so a faction may park a unit on one: he still comes through it,

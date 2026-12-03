@@ -517,7 +517,7 @@ func update_diplomacy_panel(playing: bool) -> void:
 			else:
 				pact.text = "%s %d%%" % [word, roundi(d.accept_chance() * 100)]
 			pact.disabled = not playing or not d.can_propose() or d.is_oathbreaker()
-		pact.tooltip_text = "Ask for peace (uses your diplomatic action)." if d.at_war else "%s: a defensive alliance for %d turns. If anyone declares war on one of you, the other joins the war. Uses your diplomatic action." % [word, Diplomacy.PACT_LENGTH]
+		pact.tooltip_text = "Ask for peace (uses your diplomatic action)." if d.at_war else "%s: a defensive alliance for %d turns. If anyone declares war on one of you, the other joins the war. Uses your diplomatic action." % [word, GameSpeed.span(Diplomacy.PACT_LENGTH)]
 		var deal: Button = buttons["deal"]
 		deal.disabled = not playing or not d.can_deal()
 		deal.tooltip_text = "Demand, trade, give gifts, ask for open borders, or pay for peace (uses your diplomatic action)."
@@ -545,11 +545,11 @@ func build_build_panel() -> void:
 	build_info = text_label(13, Color(0.8, 0.78, 0.7))
 	box.add_child(build_info)
 	var row := buy_row(box)
-	build_button = panel_button("Army (%d)" % GameState.UNIT_COST, on_build_unit, row)
+	build_button = panel_button("Army (%d)" % GameSpeed.cost(GameState.UNIT_COST), on_build_unit, row)
 	build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	queue_army_button = panel_button("Queue", on_queue.bind("army"), row)
 	row = buy_row(box)
-	scout_button = panel_button("Scout (%d)" % GameState.SCOUT_COST, on_build_scout, row)
+	scout_button = panel_button("Scout (%d)" % GameSpeed.cost(GameState.SCOUT_COST), on_build_scout, row)
 	scout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	queue_scout_button = panel_button("Queue", on_queue.bind("scout"), row)
 	outpost_button = panel_button("", on_outpost_button, box)
@@ -566,7 +566,7 @@ func build_build_panel() -> void:
 	queue_box = VBoxContainer.new()
 	queue_box.add_theme_constant_override("separation", 0)
 	box.add_child(queue_box)
-	trade_button.tooltip_text = "Offer %s to another people (from turn %d, while she shelters with you). Uses your diplomatic action." % [SunDaughter.NAME, SunDaughter.TRADE_TURN]
+	trade_button.tooltip_text = "Offer %s to another people (from turn %d, while she shelters with you). Uses your diplomatic action." % [SunDaughter.NAME, GameSpeed.at(SunDaughter.TRADE_TURN)]
 
 func buy_row(parent: Node) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -662,18 +662,18 @@ func update_sunna_panel() -> void:
 	if daughter.is_risen() or daughter.is_swallowed():
 		rise.append("It is too late for that." if daughter.is_swallowed() else "She has risen.")
 	else:
-		rise.append("From turn %d, her protector needs:" % GameState.RISE_TURN)
+		rise.append("From turn %d, her protector needs:" % GameSpeed.at(GameState.RISE_TURN))
 		rise.append("• her Favour %d+ (feeding your people raises it only to %d)" % [SunDaughter.RISE_FAVOUR, SunDaughter.FED_FAVOUR_CAP])
 		rise.append("• another people to recognise her (Trust %d+ or an oath)" % SunDaughter.RECOGNISE_TRUST)
 		rise.append("• her city to hold against one of Sköll's attacks")
 		if daughter.holder == p:
 			var missing := s.rise_missing(p)
 			rise.append("Still missing: %s." % ", ".join(missing) if not missing.is_empty() else "You have all three.")
-		if daughter.holder == p and s.turn < Skoll.ARRIVAL_TURN:
-			rise.append("For turn %d she wants: defence %d/%d, army %d/%d." % [Skoll.ARRIVAL_TURN, s.city_defence(p), SunDaughter.READY_DEFENCE, s.army_power(p), SunDaughter.READY_ARMY])
+		if daughter.holder == p and s.turn < GameSpeed.at(Skoll.ARRIVAL_TURN):
+			rise.append("For turn %d she wants: defence %d/%d, army %d/%d." % [GameSpeed.at(Skoll.ARRIVAL_TURN), s.city_defence(p), SunDaughter.READY_DEFENCE, s.army_power(p), SunDaughter.READY_ARMY])
 	sunna_rise.text = "\n".join(rise)
 	if daughter.holder == p and daughter.state == SunDaughter.State.SHELTERED:
-		sunna_requests.text = "Every %d turns from turn %d she asks something of you (next: turn %d). Grant it: Favour %+d. Refuse: %+d." % [SunDaughter.REQUEST_GAP, SunDaughter.REQUEST_FROM, maxi(s.next_request_turn, s.turn), SunDaughter.REQUEST_GRANTED, SunDaughter.REQUEST_REFUSED]
+		sunna_requests.text = "Every %d turns from turn %d she asks something of you (next: turn %d). Grant it: Favour %+d. Refuse: %+d." % [GameSpeed.span(SunDaughter.REQUEST_GAP), GameSpeed.at(SunDaughter.REQUEST_FROM), maxi(s.next_request_turn, s.turn), SunDaughter.REQUEST_GRANTED, SunDaughter.REQUEST_REFUSED]
 	else:
 		sunna_requests.text = "She asks things only of the people who shelter her."
 
@@ -819,7 +819,7 @@ func update_buttons() -> void:
 	var playing: bool = state.can_act() and not modal_open()
 	var p := state.player
 	end_turn_button.disabled = not state.can_play() or modal_open()
-	end_turn_button.tooltip_text = "End the turn (Turn %d of %d)." % [state.turn, GameState.END_TURN] if not state.is_waiting() else "Answer what is waiting first (click to see it)."
+	end_turn_button.tooltip_text = "End the turn (Turn %d of %d)." % [state.turn, GameSpeed.at(GameState.END_TURN)] if not state.is_waiting() else "Answer what is waiting first (click to see it)."
 	view_button.text = "View: 3D   (switch to 2D)" if showing_3d else "View: 2D   (switch to 3D)"
 	view_button.tooltip_text = "The flat 2D map is lighter on slow phones (or press V)." if showing_3d else "Show the map in 3D (or press V). Drag or WASD to move, pinch or the wheel to zoom."
 	view_button.disabled = modal_open()
@@ -836,12 +836,12 @@ func update_buttons() -> void:
 		pair[0].disabled = not playing or problem != ""
 		pair[0].tooltip_text = "Add to the production queue: your city builds it with the next turns' Industry." if problem == "" else "Can't queue: %s." % problem
 	update_queue(playing)
-	build_button.text = "Army (%d) %d/%d" % [GameState.UNIT_COST, armies, cap]
-	build_button.disabled = not playing or p.industry < GameState.UNIT_COST or armies >= cap
+	build_button.text = "Army (%d) %d/%d" % [GameSpeed.cost(GameState.UNIT_COST), armies, cap]
+	build_button.disabled = not playing or p.industry < GameSpeed.cost(GameState.UNIT_COST) or armies >= cap
 	build_button.tooltip_text = "An army unit: Strength %d, 1 move, costs %d Gold a turn. Supply %d/%d (%d + population, +%d with a Barracks).\nYour troops cost %d Gold a turn now; you make %+d Gold a turn after upkeep." % [p.strength, GameState.ARMY_GOLD, armies, cap, GameState.SUPPLY_BASE, GameState.Buildings.BARRACKS_SUPPLY, state.army_upkeep(p), state.gold_change(p)]
 	scout_button.disabled = not playing or not state.can_build_scout(p)
-	outpost_button.disabled = not playing or (not placing_outpost and (p.industry < GameState.OUTPOST_COST or state.outpost_spots(p).is_empty()))
-	outpost_button.text = "Cancel the outpost" if placing_outpost else "Outpost (%d)" % GameState.OUTPOST_COST
+	outpost_button.disabled = not playing or (not placing_outpost and (p.industry < GameSpeed.cost(GameState.OUTPOST_COST) or state.outpost_spots(p).is_empty()))
+	outpost_button.text = "Cancel the outpost" if placing_outpost else "Outpost (%d)" % GameSpeed.cost(GameState.OUTPOST_COST)
 	walls_button.disabled = not playing
 	sell_button.disabled = not playing or not state.can_sell_industry(state.player)
 	sell_button.tooltip_text = ("Your Market sells %d Industry for %d Gold (you have %d Industry, %d Gold). Gold pays your armies and buys things at once." % [GameState.SELL_INDUSTRY, GameState.SELL_GOLD, state.player.industry, state.player.gold]) if state.player.buildings.has("market") else "Build a Market (City buildings...) to sell spare Industry for Gold."
@@ -971,15 +971,16 @@ func on_open_city() -> void:
 	if p.walls >= GameState.MAX_WALLS:
 		add_city_option("Walls: complete (+%d defence)" % (GameState.MAX_WALLS * GameState.WALL_DEFENCE), false, func(): pass)
 	else:
-		add_city_option("Walls %d/%d (%d): +%d city defence" % [p.walls + 1, GameState.MAX_WALLS, GameState.WALL_COST, GameState.WALL_DEFENCE], p.industry >= GameState.WALL_COST, on_city_build.bind(func(): state.player_build_walls()), "walls")
+		add_city_option("Walls %d/%d (%d): +%d city defence" % [p.walls + 1, GameState.MAX_WALLS, GameSpeed.cost(GameState.WALL_COST), GameState.WALL_DEFENCE], p.industry >= GameSpeed.cost(GameState.WALL_COST), on_city_build.bind(func(): state.player_build_walls()), "walls")
 	for key in GameState.Buildings.LIST:
 		var info: Dictionary = GameState.Buildings.LIST[key]
 		if p.buildings.has(key):
 			add_city_option("%s: built (%s)" % [info["name"], info["text"]], false, func(): pass)
 		else:
-			var text := "%s (%d): %s" % [info["name"], info["cost"], info["text"]]
-			if p.industry < info["cost"]:
-				text += "  (you need %d Industry)" % info["cost"]
+			var price := GameState.Buildings.cost(key)
+			var text := "%s (%d): %s" % [info["name"], price, info["text"]]
+			if p.industry < price:
+				text += "  (you need %d Industry)" % price
 			add_city_option(text, state.can_build_building(p, key), on_city_build.bind(func(): state.player_build_building(key)), key)
 	add_city_option("Never mind", true, close_city)
 	city_panel.size = Vector2.ZERO
@@ -1053,7 +1054,7 @@ func on_open_deals(f: Faction) -> void:
 		elif d.borders_open():
 			add_deal("Borders: open for %d more turns" % d.borders_turns_left(), false, func(): pass)
 		else:
-			add_deal("Ask for open borders for %d turns, both ways (%d%% chance)" % [Diplomacy.BORDERS_LENGTH, roundi(d.borders_chance() * 100)], d.can_ask_borders(), on_deal.bind(func(): state.player_ask_borders(f)))
+			add_deal("Ask for open borders for %d turns, both ways (%d%% chance)" % [GameSpeed.span(Diplomacy.BORDERS_LENGTH), roundi(d.borders_chance() * 100)], d.can_ask_borders(), on_deal.bind(func(): state.player_ask_borders(f)))
 		for give in ["food", "industry"]:
 			var back := d.other_resource(give)
 			var amount: int = d.trade_quote(give)
@@ -1394,7 +1395,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					state.messages = ["The %s are your overlords. Attacking RISES UP against them:" % them.name, "no more tribute, but you are at war with them (Trust %+d). Click again to go ahead." % Diplomacy.TRUST_DECLARED_WAR]
 				elif d.pact_active():
 					var word: String = them.pact_word
-					state.messages = ["The %s are your ALLIES. This breaks your %s and declares war:" % [them.name, word], "Trust %+d, %sbreaker for %d turns, and she will see. Click again to go ahead." % [Diplomacy.TRUST_BROKEN, word, Diplomacy.OATHBREAKER_TURNS]]
+					state.messages = ["The %s are your ALLIES. This breaks your %s and declares war:" % [them.name, word], "Trust %+d, %sbreaker for %d turns, and she will see. Click again to go ahead." % [Diplomacy.TRUST_BROKEN, word, GameSpeed.span(Diplomacy.OATHBREAKER_TURNS)]]
 				else:
 					state.messages = ["You are at peace with the %s. This DECLARES WAR:" % them.name, "their Trust %+d, everyone else's %+d (warmonger). Click again to go ahead." % [Diplomacy.TRUST_DECLARED_WAR, Diplomacy.TRUST_WARMONGER]]
 				queue_redraw()
@@ -1838,13 +1839,13 @@ func sunna_need() -> String:
 		return ""
 	if p.favour <= SunDaughter.WARN_FAVOUR:
 		return "%s is unhappy (Favour %d): at %d she leaves" % [SunDaughter.NAME, p.favour, SunDaughter.LEAVE_FAVOUR]
-	if s.turn < Skoll.ARRIVAL_TURN:
+	if s.turn < GameSpeed.at(Skoll.ARRIVAL_TURN):
 		if s.city_defence(p) < SunDaughter.READY_DEFENCE or s.army_power(p) < SunDaughter.READY_ARMY:
-			return "%s wants defence %d/%d, army %d/%d by turn %d" % [SunDaughter.NAME, s.city_defence(p), SunDaughter.READY_DEFENCE, s.army_power(p), SunDaughter.READY_ARMY, Skoll.ARRIVAL_TURN]
+			return "%s wants defence %d/%d, army %d/%d by turn %d" % [SunDaughter.NAME, s.city_defence(p), SunDaughter.READY_DEFENCE, s.army_power(p), SunDaughter.READY_ARMY, GameSpeed.at(Skoll.ARRIVAL_TURN)]
 		return ""
 	var missing := s.rise_missing(p)
 	if missing.is_empty():
-		return "" if s.turn >= GameState.RISE_TURN else "%s is ready to rise on turn %d" % [SunDaughter.NAME, GameState.RISE_TURN]
+		return "" if s.turn >= GameSpeed.at(GameState.RISE_TURN) else "%s is ready to rise on turn %d" % [SunDaughter.NAME, GameSpeed.at(GameState.RISE_TURN)]
 	return "%s needs: %s" % [SunDaughter.NAME, missing[0] if missing.size() == 1 else "%s (+%d more)" % [missing[0], missing.size() - 1]]
 
 func next_action() -> String:
@@ -1855,7 +1856,7 @@ func next_action() -> String:
 	var movable := p.units.filter(func(u): return u.moves > 0 and u.busy_until <= s.turn).size()
 	if movable > 0:
 		return "%d unit%s can still move" % [movable, "" if movable == 1 else "s"]
-	if not build_button.disabled or not scout_button.disabled or not outpost_button.disabled or (p.industry >= GameState.WALL_COST and p.walls < GameState.MAX_WALLS) or GameState.Buildings.LIST.keys().any(func(k): return s.can_build_building(p, k)):
+	if not build_button.disabled or not scout_button.disabled or not outpost_button.disabled or (p.industry >= GameSpeed.cost(GameState.WALL_COST) and p.walls < GameState.MAX_WALLS) or GameState.Buildings.LIST.keys().any(func(k): return s.can_build_building(p, k)):
 		return "%d Industry to spend: open Build" % p.industry
 	return "Nothing left to do: end the turn"
 
@@ -1864,7 +1865,7 @@ func status_lines() -> Array[String]:
 	var s := state
 	var player := s.player
 	var skoll := s.skoll
-	var lines: Array[String] = ["Turn %d of %d." % [s.turn, GameState.END_TURN]]
+	var lines: Array[String] = ["Turn %d of %d." % [s.turn, GameSpeed.at(GameState.END_TURN)]]
 	if player.overlord != "":
 		lines.append("TRIBUTARY of the %s: %d Industry a turn to them (attack them to rise up)." % [player.overlord, s.tribute_amount(player)])
 	if skoll.slain:
@@ -1875,8 +1876,8 @@ func status_lines() -> Array[String]:
 		lines.append("Sköll%s, Strength %d%s, hunts %s (%s). Your defence: %d." % [" (MORTAL)" if skoll.is_mortal() else "", skoll.effective_strength(), hurt, skoll.target_text(), where, s.city_defence(player)])
 	elif skoll.returns > 0:
 		lines.append("Sköll is in the void: he returns on turn %d, stronger (Strength %d)." % [skoll.away_until, skoll.strength + Skoll.STRENGTH_PER_RETURN])
-	elif s.turn < Skoll.ARRIVAL_TURN:
-		lines.append("Sköll arrives on turn %d (his howling starts on turn %d)." % [Skoll.ARRIVAL_TURN, Skoll.WARNING_TURN])
+	elif s.turn < GameSpeed.at(Skoll.ARRIVAL_TURN):
+		lines.append("Sköll arrives on turn %d (his howling starts on turn %d)." % [GameSpeed.at(Skoll.ARRIVAL_TURN), GameSpeed.at(Skoll.WARNING_TURN)])
 	lines.append(season_line())
 	lines.append(sunna_line())
 	return lines
@@ -1886,7 +1887,7 @@ func season_line() -> String:
 	var t := state.turn
 	if Rifts.season_on(t):
 		return "%s: the rifts glow. %d turn%s left." % [Rifts.season_title(), Rifts.season_left(t), "" if Rifts.season_left(t) == 1 else "s"]
-	return "%s comes on turn %d (%d turns, every %d)." % [Rifts.season_title(), Rifts.next_season(t), Rifts.SEASON_LENGTH, Rifts.SEASON_EVERY]
+	return "%s comes on turn %d (%d turns, every %d)." % [Rifts.season_title(), Rifts.next_season(t), GameSpeed.span(Rifts.SEASON_LENGTH), GameSpeed.span(Rifts.SEASON_EVERY)]
 
 # One line on where Sunna is and how she feels (status tooltip and the Sunna panel).
 func sunna_line() -> String:
@@ -1897,7 +1898,7 @@ func sunna_line() -> String:
 	if daughter.is_swallowed():
 		return "Sköll swallowed %s. He is the sun now (Strength %d), but MORTAL: a combined force can kill him." % [SunDaughter.NAME, skoll.strength]
 	if daughter.is_risen():
-		return "%s has RISEN with %s. Sköll is mortal but enraged and hunts her city: it must stand until turn %d." % [SunDaughter.NAME, "you" if daughter.holder == player else "the " + daughter.holder.name, GameState.END_TURN]
+		return "%s has RISEN with %s. Sköll is mortal but enraged and hunts her city: it must stand until turn %d." % [SunDaughter.NAME, "you" if daughter.holder == player else "the " + daughter.holder.name, GameSpeed.at(GameState.END_TURN)]
 	if daughter.is_rogue():
 		var seen := "" if s.player_can_see(daughter.pos) else " You can't see where she is."
 		return "She is ALONE IN THE OPEN! Move a unit onto her to persuade her (your chance %d%%).%s" % [roundi(daughter.persuade_chance(player) * 100), seen]
@@ -1918,8 +1919,8 @@ func draw_resources(font: Font) -> void:
 		["food", str(p.food), s.food_change(p), true, "Food: %d stored; at %d your city grows. Food only grows your city (Gold pays your armies).\nThis turn: %s" % [p.food, s.growth_cost(p), parts_text(s.food_parts(p))]],
 		["gold", str(p.gold), s.gold_change(p), true, "Gold: %d stored. Each army costs %d a turn, each scout %d; if Gold runs out, a unit deserts. A Market adds +%d.\nThis turn: %s" % [p.gold, GameState.ARMY_GOLD, GameState.SCOUT_GOLD, GameState.Buildings.MARKET_GOLD, parts_text(s.gold_parts(p))]],
 		["industry", str(p.industry), industry_net, true, "Industry: %d stored, spent on units, outposts and city buildings (Build).\nThis turn: %s%s" % [p.industry, parts_text(s.industry_parts(p)), ", tribute %+d" % -s.tribute_amount(p) if s.tribute_amount(p) > 0 else ""]],
-		["army", str(s.army_power(p)), 0, false, "Army: the total Strength of your units (%d armies, supply %d/%d; %d scouts; %d outposts). The AIs compare armies before demanding or declaring war; %s wants %d+ by turn %d.\nEach army costs %d Gold a turn, each scout %d (now %d a turn)." % [s.army_count(p), s.army_count(p), s.supply_cap(p), p.scout_count(), p.outposts.size(), SunDaughter.NAME, SunDaughter.READY_ARMY, Skoll.ARRIVAL_TURN, GameState.ARMY_GOLD, GameState.SCOUT_GOLD, s.army_upkeep(p)]],
-		["land", str(s.land_count(p)), 0, false, "Land: hexes of your territory that aren't ash (%s). On turn %d, Dominion goes to whoever holds the most." % [", ".join(s.ais.filter(func(f): return f.is_alive()).map(func(f): return "%s %d" % [f.name, s.land_count(f)])), GameState.END_TURN]],
+		["army", str(s.army_power(p)), 0, false, "Army: the total Strength of your units (%d armies, supply %d/%d; %d scouts; %d outposts). The AIs compare armies before demanding or declaring war; %s wants %d+ by turn %d.\nEach army costs %d Gold a turn, each scout %d (now %d a turn)." % [s.army_count(p), s.army_count(p), s.supply_cap(p), p.scout_count(), p.outposts.size(), SunDaughter.NAME, SunDaughter.READY_ARMY, GameSpeed.at(Skoll.ARRIVAL_TURN), GameState.ARMY_GOLD, GameState.SCOUT_GOLD, s.army_upkeep(p)]],
+		["land", str(s.land_count(p)), 0, false, "Land: hexes of your territory that aren't ash (%s). On turn %d, Dominion goes to whoever holds the most." % [", ".join(s.ais.filter(func(f): return f.is_alive()).map(func(f): return "%s %d" % [f.name, s.land_count(f)])), GameSpeed.at(GameState.END_TURN)]],
 	]
 	ov.draw_style_box(frame_style(SMALL_FRAME_SCALE, 0), RES_RECT)
 	for i in rows.size():
@@ -2081,7 +2082,7 @@ func draw_icon(b: Button, kind: String) -> void:
 			b.draw_string(title_font, Vector2(0, c.y - 12), "ANSWER" if waiting else "END", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, big, col)
 			b.draw_string(title_font, Vector2(0, c.y + 7), "FIRST" if waiting else "TURN", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, big, col)
 			b.draw_line(Vector2(c.x - 24, c.y + 15), Vector2(c.x + 24, c.y + 15), Color(col, 0.6), 1.0)
-			b.draw_string(title_font, Vector2(0, c.y + 31), "TURN %d/%d" % [state.turn, GameState.END_TURN], HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, TEXT)
+			b.draw_string(title_font, Vector2(0, c.y + 31), "TURN %d/%d" % [state.turn, GameSpeed.at(GameState.END_TURN)], HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, TEXT)
 			return
 		"offer", "request", "popup":
 			if not draw_game_icon(b, kind, Rect2(c - Vector2(r, r) * 0.5, Vector2(r, r)), col):

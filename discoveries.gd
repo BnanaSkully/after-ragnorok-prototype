@@ -55,8 +55,8 @@ static func ruin_choice(game: GameState) -> Dictionary:
 		"title": "RUINS",
 		"text": FLAVOUR.pick_random() + "\nYour people can carry away one thing.",
 		"options": [
-			{"label": "Take the grain stores (Food +%d)" % RUIN_FOOD, "effects": {"food": RUIN_FOOD}, "result": "Your people haul the grain home."},
-			{"label": "Take the tools and iron (Industry +%d)" % RUIN_INDUSTRY, "effects": {"industry": RUIN_INDUSTRY}, "result": "Your people haul the tools home."},
+			{"label": "Take the grain stores (Food +%d)" % GameSpeed.cost(RUIN_FOOD), "effects": {"food": GameSpeed.cost(RUIN_FOOD)}, "result": "Your people haul the grain home."},
+			{"label": "Take the tools and iron (Industry +%d)" % GameSpeed.cost(RUIN_INDUSTRY), "effects": {"industry": GameSpeed.cost(RUIN_INDUSTRY)}, "result": "Your people haul the tools home."},
 			third,
 		],
 	}
@@ -64,6 +64,6 @@ static func ruin_choice(game: GameState) -> Dictionary:
 # An AI searches ruins: Food if it's short of Food, otherwise Industry.
 static func ai_take_ruin(game: GameState, f: Faction) -> void:
 	if game.food_change(f) <= 0:
-		f.food += RUIN_FOOD
+		f.food += GameSpeed.cost(RUIN_FOOD)
 	else:
-		f.industry += RUIN_INDUSTRY
+		f.industry += GameSpeed.cost(RUIN_INDUSTRY)

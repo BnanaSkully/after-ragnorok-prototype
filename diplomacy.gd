@@ -137,8 +137,8 @@ func ask_open_borders() -> bool:
 	var chance := borders_chance()
 	owes_you = false
 	if randf() < chance:
-		borders_until = game.turn + BORDERS_LENGTH
-		remember("Turn %d: %s opened their borders to you for %d turns (%d%% chance). Yours are open to them too." % [game.turn, other.name, BORDERS_LENGTH, roundi(chance * 100)])
+		borders_until = game.turn + GameSpeed.span(BORDERS_LENGTH)
+		remember("Turn %d: %s opened their borders to you for %d turns (%d%% chance). Yours are open to them too." % [game.turn, other.name, GameSpeed.span(BORDERS_LENGTH), roundi(chance * 100)])
 		return true
 	remember("Turn %d: %s refused to open their borders (%d%% chance)." % [game.turn, other.name, roundi(chance * 100)])
 	return false
@@ -165,7 +165,7 @@ func accept_chance() -> float:
 	if owes_you:
 		return 1.0
 	var chance := 0.5 + trust * 0.1
-	if game.turn >= Skoll.WARNING_TURN:
+	if game.turn >= GameSpeed.at(Skoll.WARNING_TURN):
 		chance += 0.2 # the howling makes allies
 	if game.player.units.size() > other.units.size():
 		chance += 0.1 # it respects strength
@@ -225,7 +225,7 @@ func other_resource(res: String) -> String:
 func needs(f: Faction, res: String) -> bool:
 	if res == "food":
 		return f.food < 5 or game.food_change(f) <= 0
-	return f.industry < GameState.UNIT_COST
+	return f.industry < GameSpeed.cost(GameState.UNIT_COST)
 
 # How much of the other resource they'd give for TRADE_AMOUNT of "give" from
 # the player (0 = no deal: at war, or they have nothing to give).
@@ -298,7 +298,7 @@ func offer_tribute_for_peace() -> bool:
 		game.player.industry -= PEACE_TRIBUTE
 		other.industry += PEACE_TRIBUTE
 		make_peace()
-		remember("Turn %d: you paid %s %d Industry for peace (%d%% chance). Truce for %d turns." % [game.turn, other.name, PEACE_TRIBUTE, roundi(chance * 100), TRUCE_TURNS])
+		remember("Turn %d: you paid %s %d Industry for peace (%d%% chance). Truce for %d turns." % [game.turn, other.name, PEACE_TRIBUTE, roundi(chance * 100), GameSpeed.span(TRUCE_TURNS)])
 		return true
 	remember("Turn %d: %s refused %d Industry for peace (%d%% chance). You keep it." % [game.turn, other.name, PEACE_TRIBUTE, roundi(chance * 100)])
 	return false
@@ -312,7 +312,7 @@ func peace_chance() -> float:
 	if owes_you:
 		return 1.0
 	var chance := 0.3 + trust * 0.1 + (army_power(game.player) - army_power(other)) * 0.05
-	if game.turn >= Skoll.WARNING_TURN:
+	if game.turn >= GameSpeed.at(Skoll.WARNING_TURN):
 		chance += 0.2 # the howling makes enemies think again
 	return clampf(chance, 0.05, 0.95)
 
@@ -325,14 +325,14 @@ func propose_peace() -> bool:
 	owes_you = false
 	if randf() < chance:
 		make_peace()
-		remember("Turn %d: you made peace with %s (%d%% chance). Truce for %d turns, Trust %+d." % [game.turn, other.name, roundi(chance * 100), TRUCE_TURNS, TRUST_PEACE_MADE])
+		remember("Turn %d: you made peace with %s (%d%% chance). Truce for %d turns, Trust %+d." % [game.turn, other.name, roundi(chance * 100), GameSpeed.span(TRUCE_TURNS), TRUST_PEACE_MADE])
 		return true
 	remember("Turn %d: %s refused peace (%d%% chance). The war goes on." % [game.turn, other.name, roundi(chance * 100)])
 	return false
 
 func make_peace() -> void:
 	at_war = false
-	truce_until = game.turn + TRUCE_TURNS
+	truce_until = game.turn + GameSpeed.span(TRUCE_TURNS)
 	change_trust(TRUST_PEACE_MADE)
 
 # The player declares war on this faction (by attacking it). Breaking an
@@ -397,8 +397,8 @@ func propose_pact() -> bool:
 	var chance := accept_chance()
 	owes_you = false
 	if randf() < chance:
-		pact_turns_left = PACT_LENGTH
-		remember("Turn %d: you and %s swore %s for %d turns." % [game.turn, other.name, a_pact(), PACT_LENGTH])
+		pact_turns_left = GameSpeed.span(PACT_LENGTH)
+		remember("Turn %d: you and %s swore %s for %d turns." % [game.turn, other.name, a_pact(), GameSpeed.span(PACT_LENGTH)])
 		return true
 	remember("Turn %d: %s refused your %s (%d%% chance)." % [game.turn, other.name, word, roundi(chance * 100)])
 	return false
@@ -408,7 +408,7 @@ func propose_pact() -> bool:
 func break_pact() -> void:
 	pact_turns_left = 0
 	change_trust(TRUST_BROKEN)
-	oathbreaker_until = game.turn + OATHBREAKER_TURNS
+	oathbreaker_until = game.turn + GameSpeed.span(OATHBREAKER_TURNS)
 	var p: Faction = game.player
 	p.favour = clampi(p.favour + BROKEN_OATH_FAVOUR, 0, SunDaughter.MAX_FAVOUR)
 	remember("Turn %d: YOU BROKE YOUR %s with %s. Trust %+d. %s Favour %+d." % [game.turn, pact_word().to_upper(), other.name, TRUST_BROKEN, SunDaughter.NAME.capitalize(), BROKEN_OATH_FAVOUR])
@@ -470,16 +470,16 @@ func rival_make_offer() -> void:
 		pending = {"type": "daughter", "pay": mini(maxi(0, -game.daughter_value(rival)), rival.industry)}
 		return
 	var gap := army_power(rival) - army_power(player)
-	var afraid: bool = game.turn >= Skoll.WARNING_TURN
+	var afraid: bool = game.turn >= GameSpeed.at(Skoll.WARNING_TURN)
 	if at_war:
 		# Losing, tired of the war, or afraid of Sköll: it may ask for peace.
-		if (gap < 0 or afraid or game.turn - war_since >= RIVAL_PEACE_TURNS) and randf() < RIVAL_PEACE_CHANCE:
+		if (gap < 0 or afraid or game.turn - war_since >= GameSpeed.span(RIVAL_PEACE_TURNS)) and randf() < RIVAL_PEACE_CHANCE:
 			pending = {"type": "peace"}
 		return
 	if randf() >= RIVAL_OFFER_CHANCE:
 		return
 	# You hold the sun they believe is theirs: they may demand her.
-	if game.daughter.shelters_with(player) and game.turn >= SunDaughter.TRADE_TURN and game.daughter_value(rival) >= SunDaughter.CLAIM_VALUE_MIN and gap >= 0 and randf() < SunDaughter.CLAIM_DEMAND_CHANCE:
+	if game.daughter.shelters_with(player) and game.turn >= GameSpeed.at(SunDaughter.TRADE_TURN) and game.daughter_value(rival) >= SunDaughter.CLAIM_VALUE_MIN and gap >= 0 and randf() < SunDaughter.CLAIM_DEMAND_CHANCE:
 		pending = {"type": "claim"}
 		return
 	# Trusting enough, and borders still closed: it may offer to open them.
@@ -512,13 +512,13 @@ func has_pending() -> bool:
 func pending_text() -> String:
 	var rival: Faction = other
 	if pending.get("type") == "oath":
-		return "%s proposes %s, a defensive alliance for %d turns: if anyone declares war on one of you, the other joins the war.\n\nAccept: the %s begins, Trust %+d.\nRefuse: Trust %+d." % [rival.name, a_pact(), PACT_LENGTH, pact_word(), TRUST_ACCEPTED_THEIR_OATH, TRUST_REFUSED_THEIR_OATH]
+		return "%s proposes %s, a defensive alliance for %d turns: if anyone declares war on one of you, the other joins the war.\n\nAccept: the %s begins, Trust %+d.\nRefuse: Trust %+d." % [rival.name, a_pact(), GameSpeed.span(PACT_LENGTH), pact_word(), TRUST_ACCEPTED_THEIR_OATH, TRUST_REFUSED_THEIR_OATH]
 	if pending.get("type") == "borders":
-		return "%s offers open borders for %d turns: your units may cross their lands at peace, and theirs yours.\n\nAccept: borders open both ways.\nRefuse: they stay closed." % [rival.name, BORDERS_LENGTH]
+		return "%s offers open borders for %d turns: your units may cross their lands at peace, and theirs yours.\n\nAccept: borders open both ways.\nRefuse: they stay closed." % [rival.name, GameSpeed.span(BORDERS_LENGTH)]
 	if pending.get("type") == "trade":
 		return "%s is short of %s and offers a trade: %d %s for %d of your %s.\n\nAccept: the trade is made.\nRefuse: no harm done." % [rival.name, String(pending["want"]).capitalize(), pending["amount"], String(pending["give"]).capitalize(), TRADE_AMOUNT, String(pending["want"]).capitalize()]
 	if pending.get("type") == "peace":
-		return "%s is tired of the war and offers peace.\n\nAccept: peace, and a truce for %d turns. Trust %+d.\nRefuse: the war goes on." % [rival.name, TRUCE_TURNS, TRUST_PEACE_MADE]
+		return "%s is tired of the war and offers peace.\n\nAccept: peace, and a truce for %d turns. Trust %+d.\nRefuse: the war goes on." % [rival.name, GameSpeed.span(TRUCE_TURNS), TRUST_PEACE_MADE]
 	if pending.get("type") == "demand":
 		var res: String = String(pending["resource"]).capitalize()
 		return "%s demands %d %s from you. Their army is stronger than yours.\n\nPay: you lose %d %s, Trust %+d.\nRefuse: Trust %+d." % [rival.name, DEMAND_AMOUNT, res, DEMAND_AMOUNT, res, TRUST_PAID_THEIR_DEMAND, TRUST_REFUSED_THEIR_DEMAND]
@@ -539,16 +539,16 @@ func answer(accept: bool) -> void:
 	pending = {}
 	if offer["type"] == "oath":
 		if accept:
-			pact_turns_left = PACT_LENGTH
+			pact_turns_left = GameSpeed.span(PACT_LENGTH)
 			change_trust(TRUST_ACCEPTED_THEIR_OATH)
-			remember("Turn %d: you accepted %s's %s for %d turns. Trust %+d." % [game.turn, rival.name, pact_word(), PACT_LENGTH, TRUST_ACCEPTED_THEIR_OATH])
+			remember("Turn %d: you accepted %s's %s for %d turns. Trust %+d." % [game.turn, rival.name, pact_word(), GameSpeed.span(PACT_LENGTH), TRUST_ACCEPTED_THEIR_OATH])
 		else:
 			change_trust(TRUST_REFUSED_THEIR_OATH)
 			remember("Turn %d: you refused %s's %s. Trust %+d." % [game.turn, rival.name, pact_word(), TRUST_REFUSED_THEIR_OATH])
 	elif offer["type"] == "borders":
 		if accept and not at_war:
-			borders_until = game.turn + BORDERS_LENGTH
-			remember("Turn %d: you and %s opened your borders to each other for %d turns." % [game.turn, rival.name, BORDERS_LENGTH])
+			borders_until = game.turn + GameSpeed.span(BORDERS_LENGTH)
+			remember("Turn %d: you and %s opened your borders to each other for %d turns." % [game.turn, rival.name, GameSpeed.span(BORDERS_LENGTH)])
 		else:
 			game.add_message("You kept your borders closed to %s." % rival.name)
 	elif offer["type"] == "trade":
@@ -566,7 +566,7 @@ func answer(accept: bool) -> void:
 	elif offer["type"] == "peace":
 		if accept and at_war:
 			make_peace()
-			remember("Turn %d: you accepted %s's offer of peace. Truce for %d turns, Trust %+d." % [game.turn, rival.name, TRUCE_TURNS, TRUST_PEACE_MADE])
+			remember("Turn %d: you accepted %s's offer of peace. Truce for %d turns, Trust %+d." % [game.turn, rival.name, GameSpeed.span(TRUCE_TURNS), TRUST_PEACE_MADE])
 		else:
 			remember("Turn %d: you refused %s's offer of peace. The war goes on." % [game.turn, rival.name])
 	elif offer["type"] == "daughter":
