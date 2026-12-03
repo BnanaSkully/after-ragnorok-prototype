@@ -104,7 +104,7 @@ func _initialize() -> void:
 		dist[last_armies] = dist.get(last_armies, 0) + 1
 		for f in s.ais: st["ai armies"] += f.units.filter(func(u): return not u.is_scout()).size() / 3.0
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	var keys = dist.keys(); keys.sort()
 	print("Strong player, %d games, at the end of the game (turn 40 or when it ended), per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.1f" % [k, st[k] / n_games]))])
 	print("If Sköll came on turn 19 (%d games): his odds against your city %d%%; your armies, each attacking once, drive him off %d%%" % [threat["games"], roundi(100 * threat["his odds against your city"] / threat["games"]), roundi(100 * threat["your armies drive him off"] / threat["games"])])

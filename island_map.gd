@@ -160,20 +160,22 @@ static func root_path(terrain: Dictionary, island_of: Dictionary, a: int, b: int
 				to = d
 	var path: Array[Vector2i] = []
 	var at := from
+	var been := {from: true}
 	while at != to:
 		var next := HexMap.NO_CELL
 		var next_d := 999
 		for n in HexMap.neighbours(at):
-			if island_of.has(n) and n != to:
-				continue # round other land, never over it
+			if (island_of.has(n) and n != to) or been.has(n):
+				continue # round other land, never over it, and never back over itself
 			var dn := HexMap.hex_distance(n, to)
 			# straight on; on a tie prefer water already a root, then any water
 			if dn < next_d or (dn == next_d and terrain[n] == Terrain.Type.ROOT):
 				next_d = dn
 				next = n
-		if next == HexMap.NO_CELL:
-			return [] as Array[Vector2i] # (boxed in: checks_pass rejects this map)
+		if next == HexMap.NO_CELL or path.size() > COLS + ROWS:
+			return [] as Array[Vector2i] # (boxed in or wandering: checks_pass rejects this map)
 		at = next
+		been[at] = true
 		if at == to or island_of.has(at):
 			break
 		if terrain[at] == Terrain.Type.WATER or terrain[at] == Terrain.Type.ROOT:
@@ -181,7 +183,8 @@ static func root_path(terrain: Dictionary, island_of: Dictionary, a: int, b: int
 	return path
 
 # A usable map: every people's island all in one piece and joined to the
-# others by the starting bridges; the roots really reach the middle island.
+# others by the starting bridges, with no way onto the middle island or
+# Sköll's before the roots grow; the roots really reach the middle island.
 static func checks_pass(terrain: Dictionary, island_of: Dictionary, cities: Array[Vector2i], middle_roots: Array, skoll_root: Array[Vector2i]) -> bool:
 	# every passable hex on the peoples' islands and their bridges, reachable from the first city
 	var want := 0
@@ -193,7 +196,11 @@ static func checks_pass(terrain: Dictionary, island_of: Dictionary, cities: Arra
 	while not queue.is_empty():
 		var c: Vector2i = queue.pop_front()
 		for n in HexMap.neighbours(c):
-			if not seen.has(n) and Terrain.passable(terrain[n]) and island_of.get(n, -1) < MIDDLE:
+			if not Terrain.passable(terrain[n]):
+				continue
+			if island_of.get(n, -1) >= MIDDLE:
+				return false # a starting bridge runs beside the middle island or Sköll's: they'd be reachable on turn 1
+			if not seen.has(n):
 				seen[n] = true
 				queue.append(n)
 	if seen.size() != want:

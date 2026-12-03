@@ -138,7 +138,7 @@ func _initialize() -> void:
 		stats["ruins: ai"] += taken
 		for f in s.ais: stats["outposts: ai"] += f.outposts.size()
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	stats["ruins: ai"] -= stats["ruins: you"]
 	print("Endings (300 games): %s" % ends)
 	print("Turns 1-10: %d turns, with a pop-up %d%%, something to build %d%%, a scout with land to explore %d%%; turns with NO decision: %d" % [early_turns, roundi(100.0 * kinds["pop-up"] / early_turns), roundi(100.0 * kinds["build"] / early_turns), roundi(100.0 * kinds["scout"] / early_turns), dead_turns])

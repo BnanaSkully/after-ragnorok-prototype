@@ -22,7 +22,7 @@ const VARIANTS := 3 # different random layouts per land type, so the map doesn't
 
 const EARTH := Color(0.32, 0.24, 0.17)
 const STONE := Color(0.42, 0.41, 0.4)
-const GRASS := [Color(0.42, 0.58, 0.3), Color(0.24, 0.4, 0.21), Color(0.5, 0.52, 0.3), Color(0.3, 0.29, 0.29), Color(0.45, 0.45, 0.44), Color(0.5, 0.37, 0.23)]
+const GRASS := [Color(0.42, 0.58, 0.3), Color(0.24, 0.4, 0.21), Color(0.5, 0.52, 0.3), Color(0.3, 0.29, 0.29), Color(0.45, 0.45, 0.44), Color(0.34, 0.24, 0.15)]
 const TUFT := Color(0.6, 0.6, 0.25)
 const PINE := Color(0.12, 0.28, 0.17)
 const TRUNK := Color(0.3, 0.2, 0.12)
@@ -32,7 +32,7 @@ const SNOW := Color(0.92, 0.94, 0.97)
 const WATER := Color(0.13, 0.3, 0.55)
 const ASH_TOP := Color(0.36, 0.34, 0.33)
 const STUMP := Color(0.15, 0.13, 0.12)
-const BARK := Color(0.62, 0.46, 0.3) # a root bridge of Yggdrasil
+const BARK := Color(0.46, 0.33, 0.2) # a root bridge of Yggdrasil
 
 # How high a unit or city stands on each land (index = Terrain.Type).
 static func top_height(land: int) -> float:

@@ -134,7 +134,7 @@ func _initialize() -> void:
 			for p in problems(s): bad[p] = bad.get(p, 0) + 1
 		if s.turn >= GameState.END_TURN: st["walkers out on turn 40"] += s.rifts.walkers.size()
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 		await process_frame
 	print("Part 2, %d games, per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.2f" % [k, st[k] / n_games]))])
 	print("Endings: %s" % ends)
