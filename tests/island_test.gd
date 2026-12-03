@@ -12,7 +12,8 @@ const H := preload("res://tests/helpers.gd")
 #   - every rift is on the island of the city it faces, never on a root
 #   - ruins never on a root, ash or Sköll's island
 #   - no unit ever on water, mountains or a root still growing
-# And it counts whom Sköll hunts first (fair share 25%; Sunna's protector more).
+# And it counts whom Sköll hunts first (fair share 25%; Sunna's protector more;
+# since GDD step 3 he usually goes for Sunna in the crater instead).
 
 var problems := 0
 
@@ -37,7 +38,7 @@ func _initialize() -> void:
 	await process_frame
 	GameState.next_map = GameState.MapType.ISLANDS
 	var n := H.games(100)
-	var first_on_you := 0; var first_on_her := 0; var her_sheltered := 0
+	var first_on_you := 0; var first_on_her := 0; var her_sheltered := 0; var at_crater := 0
 	var ruins := 0; var rifts := 0; var bridges := 0; var root_len := 0; var skoll_len := 0
 	GameState.new(GameSpeed.Speed.SHORT, GameState.MapType.ISLANDS) # (sets GameSpeed.islands, which the calendar below depends on)
 	var howl := GameSpeed.skoll_howl(); var cross := GameSpeed.skoll_arrival(); var reach_turn := GameSpeed.roots_reach_centre()
@@ -95,7 +96,9 @@ func _initialize() -> void:
 					fail("game %d: Sköll didn't cross on turn %d (at %s)" % [g, t, s.skoll.pos])
 				if not s.skoll_root.all(func(c): return s.terrain_at(c) == Terrain.Type.ROOT):
 					fail("game %d: Sköll's root not grown when he crosses" % g)
-				if not first_seen and s.skoll.target != null:
+				if s.daughter.at_crater:
+					at_crater += 1 # (GDD step 3: he goes for Sunna in the crater, no city yet)
+				elif not first_seen and s.skoll.target != null:
 					first_seen = true
 					if s.skoll.target == s.player: first_on_you += 1
 					if holder != null:
@@ -113,7 +116,7 @@ func _initialize() -> void:
 					if not s.passable(u.pos) or s.root_growing(u.pos):
 						fail("game %d turn %d: a %s unit on %s" % [g, t, f.name, Terrain.NAMES[s.terrain_at(u.pos)]])
 	print("%d games: root bridges at the start %.1f hexes, roots to the middle %.1f hexes (all four), Sköll's root %.1f, ruins %.1f, rifts %.1f" % [n, bridges / float(n), root_len / float(n), skoll_len / float(n), ruins / float(n), rifts / float(n)])
-	print("Sköll's first hunt: on you %d%% (fair share 25%%), on Sunna's protector %d of %d games where she was sheltered" % [100 * first_on_you / n, first_on_her, her_sheltered])
+	print("When Sköll crosses: he goes for Sunna in the crater in %d of %d games; otherwise his first hunt is on you %d of %d (fair share 25%%), on Sunna's protector %d of %d games where she was sheltered" % [at_crater, n, first_on_you, n - at_crater, first_on_her, her_sheltered])
 	print("problems: %d (expect 0)" % problems)
 	GameState.next_map = GameState.MapType.CLASSIC
 	quit()

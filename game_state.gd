@@ -212,7 +212,10 @@ func crossing_finished() -> bool:
 # The player has no city or unit yet and must pick a hex to settle.
 func start_landing() -> void:
 	phase = Phase.LANDING
-	daughter.choose_protector(factions)
+	if map_type == MapType.ISLANDS:
+		daughter.in_sky = true # she isn't on the ark: she falls later, as the meteor (meteor_falls)
+	else:
+		daughter.choose_protector(factions)
 	player.city_pos = NO_CELL
 	player.units.clear()
 	messages = ["Choose where to land: click a hex to found your city."]
@@ -247,6 +250,8 @@ func try_land(cell: Vector2i) -> bool:
 	next_event_turn = 1 + randi_range(GameSpeed.span(TurnEvents.MIN_GAP), GameSpeed.span(TurnEvents.MAX_GAP))
 	messages = ["Your people have landed. Send your scout (2 moves) into the dark, and choose what to build."]
 	update_sight()
+	if daughter.not_fallen():
+		return true # (nobody knows of Sunna yet: she falls as the meteor)
 	var parts: Array[String] = ["you %d" % player.favour]
 	for f in ais:
 		parts.append("%s %d" % [f.name, f.favour])
@@ -273,6 +278,8 @@ func end_turn() -> void:
 		ai_take_turn(f)
 	turn += 1
 	grow_roots() # (the island map: roots of Yggdrasil reach out over the water)
+	if daughter.not_fallen() and turn >= GameSpeed.meteor_turn():
+		meteor_falls() # (the island map: Sunna falls into the crater)
 	if turn == GameSpeed.at(Rifts.RIFT_TURN):
 		rifts.place() # hidden until Sköll comes through one
 	skoll.take_turn()
@@ -459,6 +466,56 @@ func grow_roots() -> void:
 	if reached_middle and turn == GameSpeed.roots_reach_centre():
 		add_message("The roots of Yggdrasil have reached the middle island. Every people can walk there now: there are ruins on it.")
 
+# --- The meteor and the crater (GDD build step 3, the island map only) ---------
+# On GameSpeed.meteor_turn Sunna falls from a branch of Yggdrasil onto the
+# middle island. Everyone sees it: every people's map shows the crater and the
+# land around it. She waits in the crater (SunDaughter.at_crater), belonging to
+# nobody, until a unit persuades her once the roots arrive (try_persuade); her
+# ward of light holds Sköll off twice (Skoll.strike_ward). The land within
+# CRATER_RADIUS of the crater comes alive: it never turns to ash, any people
+# may found an outpost on it however far from its city (can_place_outpost),
+# and an outpost there makes CRATER_FOOD more Food: a prize to race for.
+const CRATER_RADIUS := 2
+const CRATER_FOOD := 2
+var crater := NO_CELL # where Sunna fell (NO_CELL until the meteor)
+
+func meteor_falls() -> void:
+	crater = middle_island
+	daughter.fall(crater)
+	for c in crater_land():
+		ash.erase(c)
+	for f in factions:
+		reveal_area(f, crater, CRATER_RADIUS)
+	var names: Array[String] = []
+	for f in factions:
+		names.append(SunDaughter.claim_name(f))
+	add_message("Light falls from the sky! A burning star dropped from a branch of Yggdrasil onto the middle island, and the land around the crater turns green. In the crater stands a girl made of light: %s, a new sun. Every people says she is its own (%s)." % [SunDaughter.NAME, ", ".join(names)])
+	add_message("A ward of light shields her. When the roots reach the middle island (turn %d), the first people to win her trust takes her home: move a unit next to her, then onto her. Sköll will come for her too." % GameSpeed.roots_reach_centre())
+
+# The living land around the crater (empty before the meteor).
+func crater_land() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if crater == NO_CELL:
+		return cells
+	for c in island_of:
+		if island_of[c] == IslandMap.MIDDLE and HexMap.hex_distance(c, crater) <= CRATER_RADIUS:
+			cells.append(c)
+	return cells
+
+func is_crater_land(c: Vector2i) -> bool:
+	return crater != NO_CELL and island_of.get(c, -1) == IslandMap.MIDDLE and HexMap.hex_distance(c, crater) <= CRATER_RADIUS
+
+# Where faction f's units wait for the root to the middle island to land: a
+# hex of its own island beside the first hex of that root (NO_CELL if none).
+func root_foot(f: Faction) -> Vector2i:
+	var isl: int = island_of.get(f.city_pos, -1)
+	if isl < 0 or isl >= middle_roots.size() or middle_roots[isl].is_empty():
+		return NO_CELL
+	for n in HexMap.neighbours(middle_roots[isl][0]):
+		if island_of.get(n, -1) == isl and passable(n):
+			return n
+	return NO_CELL
+
 # Is this hex part of a root still growing (not walkable yet)?
 func root_growing(c: Vector2i) -> bool:
 	if terrain_at(c) != Terrain.Type.WATER:
@@ -482,7 +539,7 @@ func spread_ash(origin: Vector2i) -> void:
 	for row in HexMap.ROWS:
 		for col in HexMap.COLS:
 			var c := Vector2i(col, row)
-			if is_ash(c) or not passable(c) or next_to_a_city(c):
+			if is_ash(c) or not passable(c) or next_to_a_city(c) or is_crater_land(c):
 				continue
 			var edge := col == 0 or row == 0 or col == HexMap.COLS - 1 or row == HexMap.ROWS - 1
 			if map_type == MapType.ISLANDS:
@@ -555,8 +612,8 @@ func rival_claims() -> void:
 
 # In the open she moves one hex away from Sköll each turn.
 func daughter_flee() -> void:
-	if not daughter.is_rogue() or not skoll.active:
-		return
+	if not daughter.is_rogue() or not skoll.active or daughter.at_crater:
+		return # (in the crater she stands in her ward of light)
 	var best := NO_CELL
 	var best_d := HexMap.hex_distance(daughter.pos, skoll.pos)
 	for c in HexMap.neighbours(daughter.pos):
@@ -574,10 +631,21 @@ func try_persuade(u: Unit) -> void:
 	var f := u.faction
 	var chance := daughter.persuade_chance(f)
 	var who := "You" if f == player else f.name
+	if daughter.at_crater:
+		# At the crater she hears each people once a turn, however many of its units stand there.
+		if daughter.heard.get(f.name, 0) == turn:
+			if f == player:
+				add_message("%s has already heard your people this turn. Try again next turn." % SunDaughter.NAME)
+			return
+		daughter.heard[f.name] = turn
 	if randf() < chance:
+		var from_crater := daughter.at_crater
 		daughter.join(f)
 		var where := "your city" if f == player else "%s's city" % f.name
-		add_message("%s persuaded %s (%s). She shelters in %s." % [who, SunDaughter.NAME, odds_text(chance), where])
+		if from_crater:
+			add_message("%s won %s's trust at the crater (%s)! She leaves her ward of light and goes to shelter in %s." % [who, SunDaughter.NAME, odds_text(chance), where])
+		else:
+			add_message("%s persuaded %s (%s). She shelters in %s." % [who, SunDaughter.NAME, odds_text(chance), where])
 	else:
 		add_message("%s tried to persuade %s, but she refused (%s)." % [who, SunDaughter.NAME, odds_text(chance)])
 
@@ -611,6 +679,9 @@ func food_parts(f: Faction) -> Array:
 		outposts += Terrain.OUTPOST_FOOD[terrain_at(o)] # an outpost's income depends on its land
 	if outposts != 0:
 		parts.append(["outposts", outposts])
+	var on_crater := f.outposts.filter(func(o): return is_crater_land(o)).size()
+	if on_crater > 0:
+		parts.append(["crater land", on_crater * CRATER_FOOD])
 	if f.buildings.has("granary"):
 		parts.append(["Granary", Buildings.GRANARY_FOOD])
 	if daughter.shelters_with(f):
@@ -752,6 +823,8 @@ func ai_take_turn(f: Faction) -> void:
 				try_persuade(u)
 				continue
 			var toward := step_toward(u.pos, daughter.pos, f)
+			if toward == NO_CELL and daughter.at_crater and turn < GameSpeed.roots_reach_centre() and u.pos != root_foot(f) and root_foot(f) != NO_CELL:
+				toward = step_toward(u.pos, root_foot(f), f) # the root hasn't landed yet: wait at its foot
 			if toward != NO_CELL:
 				enter_hex(u, toward)
 				continue
@@ -792,10 +865,31 @@ func ai_take_turn(f: Faction) -> void:
 			enter_hex(u, options.pick_random())
 
 # An AI scout: heads for the nearest ruins it has seen, otherwise for the
-# nearest hex it hasn't explored yet; it never attacks.
+# nearest hex it hasn't explored yet; it never attacks. While Sunna waits in
+# the crater (the island map) it is its people's envoy: it waits at the foot
+# of the root to the middle island, then goes to her and tries to win her.
 func ai_scout(u: Unit) -> void:
 	var f := u.faction
 	while u.moves > 0:
+		if daughter.at_crater:
+			if HexMap.is_neighbour(u.pos, daughter.pos):
+				try_persuade(u)
+				u.moves = 0
+				return
+			var to_her := step_toward(u.pos, daughter.pos, f)
+			if to_her == NO_CELL:
+				var foot := root_foot(f)
+				if foot == u.pos or turn >= GameSpeed.roots_reach_centre():
+					return # waiting for the root to land (or for the way along it to clear)
+				if foot != NO_CELL:
+					to_her = step_toward(u.pos, foot, f)
+			if to_her != NO_CELL:
+				if not can_afford_move(u, to_her):
+					return
+				enter_hex(u, to_her)
+				spend_move(u, to_her)
+				update_sight_for(f)
+				continue
 		var goal := NO_CELL
 		var best_d := 999
 		for r in ruins:
@@ -894,6 +988,11 @@ func ai_build(f: Faction) -> void:
 	if not f.is_alive():
 		return
 	ai_sell_industry(f)
+	if crater != NO_CELL and f.outposts.size() < MAX_OUTPOSTS and f.industry >= GameSpeed.cost(OUTPOST_COST):
+		var crater_spots := outpost_spots(f).filter(func(c): return is_crater_land(c))
+		if not crater_spots.is_empty():
+			build_outpost(f, crater_spots.pick_random()) # the living land round the crater: worth claiming
+			return
 	if turn >= GameSpeed.skoll_howl() and f.walls < MAX_WALLS:
 		if not build_walls(f) and skoll.active and skoll.target == f:
 			ai_buy_with_gold(f, GameSpeed.cost(WALL_COST)) # Sköll is coming for it: Gold makes up what Industry lacks
@@ -1106,7 +1205,8 @@ func player_build_outpost(cell: Vector2i) -> bool:
 		messages = ["Can't found an outpost there."]
 		return false
 	var t := terrain_at(cell)
-	messages = ["You founded an outpost on %s (%d Industry): +%d Food and +%d Industry a turn. It claims the hexes around it; in a war, guard it or lose it." % [Terrain.NAMES[t].to_lower(), GameSpeed.cost(OUTPOST_COST), Terrain.OUTPOST_FOOD[t], Terrain.OUTPOST_INDUSTRY[t]]]
+	var food: int = Terrain.OUTPOST_FOOD[t] + (CRATER_FOOD if is_crater_land(cell) else 0)
+	messages = ["You founded an outpost on %s%s (%d Industry): +%d Food and +%d Industry a turn. It claims the hexes around it; in a war, guard it or lose it." % [Terrain.NAMES[t].to_lower(), " by the crater" if is_crater_land(cell) else "", GameSpeed.cost(OUTPOST_COST), food, Terrain.OUTPOST_INDUSTRY[t]]]
 	update_sight()
 	return true
 
@@ -2005,7 +2105,9 @@ func outpost_spots(f: Faction) -> Array[Vector2i]:
 func can_place_outpost(f: Faction, c: Vector2i) -> bool:
 	if not HexMap.in_bounds(c) or not can_see(f, c) or not passable(c) or is_ash(c) or terrain_at(c) == Terrain.Type.ROOT:
 		return false
-	if HexMap.hex_distance(c, f.city_pos) > OUTPOST_RANGE:
+	if HexMap.hex_distance(c, f.city_pos) > OUTPOST_RANGE and not is_crater_land(c):
+		return false # (the living land round the crater is anyone's to claim)
+	if c == crater:
 		return false
 	for other in factions:
 		if other.is_alive() and HexMap.hex_distance(c, other.city_pos) < OUTPOST_MIN_DISTANCE:
@@ -2039,6 +2141,8 @@ func outpost_owner(cell: Vector2i) -> Faction:
 # Territory (standard 4X): a city or outpost claims its own hex and the 6
 # around it. Returns whose territory this hex is (null if nobody's).
 func territory_owner(cell: Vector2i) -> Faction:
+	if crater != NO_CELL and HexMap.hex_distance(cell, crater) <= 1:
+		return null # the crater and the ring round it are nobody's: every people may walk up to Sunna
 	for f in factions:
 		if f.is_alive() and HexMap.hex_distance(cell, f.city_pos) <= 1:
 			return f
@@ -2173,6 +2277,8 @@ func pop_defence(f: Faction) -> int:
 func can_see(f: Faction, cell: Vector2i) -> bool:
 	if skoll.on_island and (island_of.get(cell, -1) == IslandMap.SKOLL or cell in skoll_root):
 		return true # everyone watches the wolf on his island and his root creeping closer
+	if cell == crater and daughter.at_crater:
+		return true # everyone sees the light in the crater
 	if f.is_alive() and HexMap.hex_distance(cell, f.city_pos) <= city_sight(f):
 		return true
 	for o in f.outposts:
