@@ -90,10 +90,12 @@ const CITY_MAX_HP := 20
 const CITY_HEAL := 3
 const AI_MARCH_ARMIES := 2 # an AI at war sends spare armies at enemy cities once it has this many
 const GROWTH_BASE := 10 # Food stored to grow from population 1 to 2...
-const GROWTH_STEP := 5 # ...and each later growth costs this much more
-# Population (city size): every point above 1 adds +1 Food, +1 Industry and
-# +1 city defence a turn (bigger cities hold out better: the usual 4X rule).
-const POP_DEFENCE := 1
+const GROWTH_STEP := 10 # ...and each later growth costs this much more
+# Population (city size): every point above 1 adds +1 Food and +1 Industry a
+# turn, and every POP_PER_DEFENCE points above 1 add +1 city defence (bigger
+# cities hold out better: the usual 4X rule). Was +1 defence for every point;
+# cut to a third in the Gold tuning (3 Dec): Gold let cities grow much bigger.
+const POP_PER_DEFENCE := 3
 const WALL_COST := 10 # Industry per wall level
 const WALL_DEFENCE := 4 # city defence each wall level adds
 const MAX_WALLS := 2
@@ -611,7 +613,7 @@ func grow(f: Faction) -> void:
 	f.food -= growth_cost(f)
 	f.population += 1
 	if f == player:
-		add_message("Your city grew to population %d: +1 Food, +1 Industry and +%d city defence." % [f.population, POP_DEFENCE])
+		add_message("Your city grew to population %d: +1 Food and +1 Industry a turn, city defence from population now +%d (+1 for every %d population above 1)." % [f.population, pop_defence(f), POP_PER_DEFENCE])
 
 # Not enough Food (Rift Walkers, events): stores stay at 0 and the city can't
 # grow. Armies no longer eat, so nobody deserts over Food (Gold pays them).
@@ -2036,7 +2038,7 @@ func defender_strength(u: Unit) -> int:
 # the Daughter's bonus if it shelters her.
 func city_defence(f: Faction) -> int:
 	var defence: int = f.walls * WALL_DEFENCE + Terrain.DEFENCE[terrain_at(f.city_pos)] # a city on hills is harder to take
-	defence += (f.population - 1) * POP_DEFENCE # bigger cities hold out better
+	defence += pop_defence(f) # bigger cities hold out better
 	if f.buildings.has("watchtower"):
 		defence += Buildings.WATCHTOWER_DEFENCE
 	var garrison := unit_at(f.city_pos)
@@ -2045,6 +2047,11 @@ func city_defence(f: Faction) -> int:
 	if daughter.shelters_with(f) or daughter.risen_with(f):
 		defence += SunDaughter.DEFENCE
 	return defence
+
+# City defence from population: +1 for every POP_PER_DEFENCE points above 1.
+func pop_defence(f: Faction) -> int:
+	@warning_ignore("integer_division")
+	return (f.population - 1) / POP_PER_DEFENCE
 
 # --- Fog of war -------------------------------------------------------------
 # Standard 4X fog. Every faction sees CITY_SIGHT around its city,

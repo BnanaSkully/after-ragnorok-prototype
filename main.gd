@@ -1914,7 +1914,7 @@ func draw_resources(font: Font) -> void:
 	var p := s.player
 	var industry_net: int = s.industry_change(p) - s.tribute_amount(p)
 	var rows := [
-		["pop", str(p.population), 0, false, "Population %d (your city's size). Every point above 1 gives +1 Food, +1 Industry and +%d city defence a turn.\nThe city grows by 1 when stored Food reaches %d and Food isn't falling." % [p.population, GameState.POP_DEFENCE, s.growth_cost(p)]],
+		["pop", str(p.population), 0, false, "Population %d (your city's size). Every point above 1 gives +1 Food and +1 Industry a turn, and every %d points above 1 give +1 city defence (now +%d).\nThe city grows by 1 when stored Food reaches %d and Food isn't falling." % [p.population, GameState.POP_PER_DEFENCE, s.pop_defence(p), s.growth_cost(p)]],
 		["food", str(p.food), s.food_change(p), true, "Food: %d stored; at %d your city grows. Food only grows your city (Gold pays your armies).\nThis turn: %s" % [p.food, s.growth_cost(p), parts_text(s.food_parts(p))]],
 		["gold", str(p.gold), s.gold_change(p), true, "Gold: %d stored. Each army costs %d a turn, each scout %d; if Gold runs out, a unit deserts. A Market adds +%d.\nThis turn: %s" % [p.gold, GameState.ARMY_GOLD, GameState.SCOUT_GOLD, GameState.Buildings.MARKET_GOLD, parts_text(s.gold_parts(p))]],
 		["industry", str(p.industry), industry_net, true, "Industry: %d stored, spent on units, outposts and city buildings (Build).\nThis turn: %s%s" % [p.industry, parts_text(s.industry_parts(p)), ", tribute %+d" % -s.tribute_amount(p) if s.tribute_amount(p) > 0 else ""]],
