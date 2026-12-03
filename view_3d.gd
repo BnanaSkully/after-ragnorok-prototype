@@ -189,6 +189,16 @@ func _ready() -> void:
 	# start over the middle of the map, nudged right so the side panel doesn't cover it
 	var last := cell_position(Vector2i(HexMap.COLS - 1, HexMap.ROWS - 1))
 	cam_target = Vector3(last.x * 0.5 + 3.0, 0.0, last.z * 0.5)
+	if state.map_type == GameState.MapType.ISLANDS:
+		# the island map is too big to see at once: start over your own island
+		var sum := Vector3.ZERO
+		var count := 0
+		for c in state.island_of:
+			if state.island_of[c] == state.player_island:
+				sum += cell_position(c)
+				count += 1
+		if count > 0:
+			cam_target = sum / count + Vector3(3.0, 0.0, 0.0)
 	place_camera()
 
 # --- Hex positions: the same layout as hex_view_2d.gd (pointy-top, offset rows) ---

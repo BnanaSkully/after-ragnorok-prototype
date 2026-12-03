@@ -50,6 +50,7 @@ var wounds := 0 # lowers his Strength until healed (see effective_strength)
 var away_until := 0 # driven back: he returns on this turn
 var returns := 0 # how many times he has come back
 var slain := false
+var on_island := false # the island map: he waits on his own island while his root grows
 
 func _init(p_game: GameState) -> void:
 	_game = weakref(p_game)
@@ -70,10 +71,13 @@ func is_mortal() -> bool:
 	return game.daughter.is_risen() or game.daughter.is_swallowed()
 
 func take_turn() -> void:
-	if game.turn < GameSpeed.at(WARNING_TURN) or slain:
+	if game.turn < GameSpeed.skoll_howl() or slain:
 		return
-	if game.turn < GameSpeed.at(ARRIVAL_TURN):
-		var left: int = GameSpeed.at(ARRIVAL_TURN) - game.turn
+	if game.map_type == GameState.MapType.ISLANDS and returns == 0 and (on_island or not active):
+		island_turn()
+		return
+	if game.turn < GameSpeed.skoll_arrival():
+		var left: int = GameSpeed.skoll_arrival() - game.turn
 		game.add_message("Howling in the void... Sköll arrives %s." % ("next turn" if left == 1 else "in %d turns" % left))
 		return
 	if not active:
@@ -120,6 +124,53 @@ func take_turn() -> void:
 			attack_unit(in_the_way)
 			return
 		pos = best
+
+# The island map, before he first crosses (GDD: "Sköll waits on his own
+# island for the same roots as everyone, his root visibly creeping closer").
+# He appears there on GameSpeed.skoll_howl (everyone can see him and his root:
+# GameState.can_see), and on GameSpeed.skoll_arrival, when his root lands on
+# the middle island, he runs along it and starts to hunt. Which city he hunts
+# first is random, with Sunna's scent (SCENT_WEIGHT) as for a rift. After that
+# he comes and goes through the rifts like on the classic map.
+func island_turn() -> void:
+	var t: int = game.turn
+	var crosses := GameSpeed.skoll_arrival()
+	if not on_island:
+		on_island = true
+		active = true
+		pos = game.skoll_den
+		target = null
+		game.add_message("Sköll has come out of the void onto his own island, at the top of the world. His root of Yggdrasil creeps toward the middle island: he crosses on turn %d." % crosses)
+		return
+	if t < crosses:
+		var left := crosses - t
+		game.add_message("Sköll's root creeps closer: he crosses %s." % ("next turn" if left == 1 else "in %d turns" % left))
+		return
+	on_island = false
+	pos = game.free_spot_near(game.middle_island) if not game.is_blocked(game.middle_island) else game.middle_island
+	if game.is_blocked(pos):
+		pos = game.middle_island # (crowded: he stands among them; his next step finds a way)
+	target = pick_first_city()
+	game.spread_ash(pos)
+	game.add_message("Sköll runs along his root onto the middle island! He is hunting %s. Ash spreads where he walks." % target_text())
+
+# His first hunt on the island map: a random standing city, Sunna's
+# protector counting SCENT_WEIGHT times (like pick_rift).
+func pick_first_city() -> Faction:
+	var cities: Array[Faction] = []
+	for f in game.factions:
+		if f.is_alive():
+			cities.append(f)
+	if cities.is_empty():
+		return null
+	var d: SunDaughter = game.daughter
+	var hers: Faction = d.holder if d.state == SunDaughter.State.SHELTERED and d.holder != null and d.holder.is_alive() else null
+	if hers == null:
+		return cities.pick_random()
+	var roll := randi_range(1, cities.size() - 1 + SCENT_WEIGHT)
+	if roll <= SCENT_WEIGHT:
+		return hers
+	return cities.filter(func(f): return f != hers).pick_random()
 
 # Sköll doesn't know who shelters the Daughter. He only finds out after
 # the battle, if she turns out to be in the city he attacked.

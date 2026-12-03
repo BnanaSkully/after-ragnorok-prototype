@@ -5,15 +5,18 @@ class_name Terrain
 # and whether it can be crossed at all. How it looks is up to the view (main.gd).
 # GameState.terrain holds one Type per hex; generate() makes a new map each game.
 
-enum Type { PLAINS, FOREST, HILLS, MOUNTAINS, WATER }
+# ROOT is a root bridge of Yggdrasil over the water between islands (the
+# island map, island_map.gd): walkable like plains, but no outposts on it.
+enum Type { PLAINS, FOREST, HILLS, MOUNTAINS, WATER, ROOT }
 
-const NAMES := ["Plains", "Forest", "Hills", "Mountains", "Water"]
-const MOVE_COST := [1, 2, 2, 0, 0] # moves to enter (0 = impassable)
-const DEFENCE := [0, 1, 2, 0, 0] # added to a unit (or city) defending on it
-const OUTPOST_FOOD := [2, 1, 0, 0, 0] # what an outpost here makes each turn
-const OUTPOST_INDUSTRY := [0, 1, 2, 0, 0]
-# How common each type is before clumping (out of 100).
-const WEIGHTS := [50, 22, 14, 7, 7]
+const NAMES := ["Plains", "Forest", "Hills", "Mountains", "Water", "Root bridge"]
+const MOVE_COST := [1, 2, 2, 0, 0, 1] # moves to enter (0 = impassable)
+const DEFENCE := [0, 1, 2, 0, 0, 0] # added to a unit (or city) defending on it
+const OUTPOST_FOOD := [2, 1, 0, 0, 0, 0] # what an outpost here makes each turn
+const OUTPOST_INDUSTRY := [0, 1, 2, 0, 0, 0]
+# How common each type is before clumping (out of 100). Root bridges are
+# never rolled: the island map lays them.
+const WEIGHTS := [50, 22, 14, 7, 7, 0]
 const CLUMP_PASSES := 2 # each pass, every hex may copy a neighbour: makes forests, ranges, lakes
 
 static func passable(t: int) -> bool:

@@ -165,7 +165,7 @@ func accept_chance() -> float:
 	if owes_you:
 		return 1.0
 	var chance := 0.5 + trust * 0.1
-	if game.turn >= GameSpeed.at(Skoll.WARNING_TURN):
+	if game.turn >= GameSpeed.skoll_howl():
 		chance += 0.2 # the howling makes allies
 	if game.player.units.size() > other.units.size():
 		chance += 0.1 # it respects strength
@@ -312,7 +312,7 @@ func peace_chance() -> float:
 	if owes_you:
 		return 1.0
 	var chance := 0.3 + trust * 0.1 + (army_power(game.player) - army_power(other)) * 0.05
-	if game.turn >= GameSpeed.at(Skoll.WARNING_TURN):
+	if game.turn >= GameSpeed.skoll_howl():
 		chance += 0.2 # the howling makes enemies think again
 	return clampf(chance, 0.05, 0.95)
 
@@ -470,7 +470,7 @@ func rival_make_offer() -> void:
 		pending = {"type": "daughter", "pay": mini(maxi(0, -game.daughter_value(rival)), rival.industry)}
 		return
 	var gap := army_power(rival) - army_power(player)
-	var afraid: bool = game.turn >= GameSpeed.at(Skoll.WARNING_TURN)
+	var afraid: bool = game.turn >= GameSpeed.skoll_howl()
 	if at_war:
 		# Losing, tired of the war, or afraid of Sköll: it may ask for peace.
 		if (gap < 0 or afraid or game.turn - war_since >= GameSpeed.span(RIVAL_PEACE_TURNS)) and randf() < RIVAL_PEACE_CHANCE:

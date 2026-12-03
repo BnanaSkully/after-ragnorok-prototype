@@ -195,6 +195,8 @@ func spot_ok(c: Vector2i, f: Faction, reach: int) -> bool:
 	var d := HexMap.hex_distance(c, f.city_pos)
 	if d < MIN_CITY_DISTANCE or d > reach or not game.passable(c) or c in cells or game.outpost_owner(c) != null:
 		return false
+	if game.map_type == GameState.MapType.ISLANDS and (game.island_of.get(c, -1) != game.island_of.get(f.city_pos, -2) or game.terrain_at(c) == Terrain.Type.ROOT):
+		return false # on the island map, each city's rift tears open on its own island
 	for other in game.factions:
 		if other != f and other.is_alive() and HexMap.hex_distance(c, other.city_pos) < MIN_CITY_DISTANCE:
 			return false

@@ -153,6 +153,7 @@ func _initialize() -> void:
 	print("   24 turns holding her: each AI's Trust %s (expect -%d each, the cap)" % [s.relations.map(func(r): return r.trust), SunDaughter.CLAIM_TRUST_MAX])
 	m.queue_free()
 
+	H.use_env_map()
 	# Part 2: full games
 	var n_games: int = H.games(300)
 	var ends := {}; var bad := {}

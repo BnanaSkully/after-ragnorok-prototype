@@ -99,6 +99,7 @@ func _initialize() -> void:
 	print("8. you attack your Celtic allies: at war=%s, allied=%s, Trust %d, oathbreaker=%s, her Favour %d -> %d" % [s.at_war(s.player, celtic), s.relation(celtic).pact_active(), s.relation(celtic).trust, s.relation(celtic).is_oathbreaker(), fav2, s.player.favour])
 	m.queue_free()
 
+	H.use_env_map()
 	# Part 2: 300 full games. The player builds, explores a little, and uses
 	# diplomacy at random: proposes oaths, asks for peace, answers every pop-up.
 	var st := {"wars on you": 0, "your wars": 0, "ai-ai wars": 0, "peace made": 0, "allies honoured": 0, "allies broke": 0, "calls to arms": 0, "ai betrayals": 0}

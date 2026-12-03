@@ -56,6 +56,7 @@ func strong_turn(s) -> void:
 
 func _initialize() -> void:
 	await process_frame
+	H.use_env_map()
 	seed(20)
 	var n_games: int = H.games(200)
 	st = {"city defence on turn 14": 0.0, "Sköll attacks on your city": 0.0, "Sköll attacks on your armies": 0.0, "your attacks on Sköll": 0.0, "armies": 0.0, "army strength": 0.0, "food": 0.0, "industry": 0.0, "ai armies": 0.0, "Sköll driven back": 0.0, "units lost to Sköll": 0.0}

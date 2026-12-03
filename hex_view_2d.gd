@@ -4,8 +4,25 @@ class_name HexView2D
 # the game rules never do (they use hex coordinates from hex_map.gd). A future
 # 3D view would replace this file with its own positions.
 
-const HEX_SIZE := 32.0 # pixels from a hex's centre to a corner (the map fills the screen between the HUD edges)
-const OFFSET := Vector2(148, 84) # where the top-left hex sits on screen (clear of the icon column and the goal line)
+# Pixels from a hex's centre to a corner (the map fills the screen between the
+# HUD edges), and where the top-left hex sits on screen (clear of the icon
+# column and the goal line). The island map is bigger: fit() shrinks the hexes
+# so it still fits (2D has no camera to scroll; the 3D view does).
+static var HEX_SIZE := 32.0
+static var OFFSET := Vector2(148, 84)
+const CLASSIC_SIZE := 32.0
+const CLASSIC_OFFSET := Vector2(148, 84)
+const ISLAND_SIZE := 16.0
+const ISLAND_OFFSET := Vector2(150, 78)
+
+# Hex size for the map now in play (HexMap.COLS: 15 classic, 28 islands).
+static func fit() -> void:
+	if HexMap.COLS > 15:
+		HEX_SIZE = ISLAND_SIZE
+		OFFSET = ISLAND_OFFSET
+	else:
+		HEX_SIZE = CLASSIC_SIZE
+		OFFSET = CLASSIC_OFFSET
 
 # The screen position of a hex's centre.
 static func hex_center(cell: Vector2i) -> Vector2:

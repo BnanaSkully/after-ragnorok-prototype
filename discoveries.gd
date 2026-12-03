@@ -6,6 +6,7 @@
 # to step on it. The player chooses the reward; an AI takes what it needs most.
 
 const RUIN_COUNT := 8
+const ISLAND_RUIN_COUNT := 12 # the island map has about twice the land
 const RUIN_MIN_CITY_DISTANCE := 4 # out of sight of every city at the start
 const RUIN_SPACING := 3 # ruins at least this far apart
 const RUIN_FOOD := 6
@@ -25,7 +26,7 @@ static func place_ruins(game: GameState) -> Array[Dictionary]:
 	for row in HexMap.ROWS:
 		for col in HexMap.COLS:
 			var c := Vector2i(col, row)
-			var ok := game.unit_at(c) == null and game.passable(c)
+			var ok := game.unit_at(c) == null and game.passable(c) and not game.is_ash(c) and game.terrain_at(c) != Terrain.Type.ROOT
 			for f in game.factions:
 				if f.is_alive() and HexMap.hex_distance(c, f.city_pos) < RUIN_MIN_CITY_DISTANCE:
 					ok = false
@@ -34,7 +35,7 @@ static func place_ruins(game: GameState) -> Array[Dictionary]:
 	options.shuffle()
 	var ruins: Array[Dictionary] = []
 	for c in options:
-		if ruins.size() >= RUIN_COUNT:
+		if ruins.size() >= (ISLAND_RUIN_COUNT if game.map_type == GameState.MapType.ISLANDS else RUIN_COUNT):
 			break
 		var spaced := true
 		for r in ruins:

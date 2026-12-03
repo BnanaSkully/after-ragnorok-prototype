@@ -2,6 +2,7 @@ extends SceneTree
 const H := preload("res://tests/helpers.gd")
 func _initialize() -> void:
 	await process_frame
+	H.use_env_map()
 	seed(99)
 	var bad := {}
 	var ends := {}

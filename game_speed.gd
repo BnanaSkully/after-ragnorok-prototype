@@ -33,11 +33,37 @@ const SHORT_LENGTH := 40 # the length every turn number in the code is written f
 
 static var current := Speed.SHORT
 
+# The story calendar (GDD "Story and pacing", turns of the 160-turn Normal game,
+# stretched to the game's length by beat()). Only the island map follows it so
+# far: the classic map keeps the prototype's calendar (Sköll's howling from
+# turn 10, arriving on 14), which every test was tuned on.
+const NORMAL_LENGTH := 160
+const SKOLL_ISLAND_BEAT := 35 # Sköll appears on his own island; his root starts to grow
+const ROOTS_REACH_CENTRE_BEAT := 45 # the roots reach the middle (crater) island
+const SKOLL_CROSSES_BEAT := 47 # his root lands "a turn or two behind": he crosses and hunts
+static var islands := false # this game is on the island map (GameState sets it)
+
 static func length() -> int:
 	return LENGTHS[current]
 
 static func name_of(speed: int) -> String:
 	return NAMES[speed]
+
+# The turn a beat of the 160-turn Normal game falls on in this game.
+static func beat(t160: int) -> int:
+	return maxi(1, roundi(t160 * float(length()) / NORMAL_LENGTH))
+
+# When the howling starts (the classic map) or Sköll appears on his island
+# (the island map): the AIs start building walls, peoples grow afraid.
+static func skoll_howl() -> int:
+	return beat(SKOLL_ISLAND_BEAT) if islands else at(Skoll.WARNING_TURN)
+
+# When Sköll is loose: through a rift (classic) or over his root (islands).
+static func skoll_arrival() -> int:
+	return beat(SKOLL_CROSSES_BEAT) if islands else at(Skoll.ARRIVAL_TURN)
+
+static func roots_reach_centre() -> int:
+	return beat(ROOTS_REACH_CENTRE_BEAT)
 
 # The turn a Short-game turn t becomes at this speed (a story beat).
 static func at(t: int) -> int:

@@ -157,6 +157,10 @@ var speed := GameSpeed.Speed.SHORT # how long this game lasts (game_speed.gd)
 # bridges, Sköll's island at the edge; island_map.gd).
 enum MapType { CLASSIC, ISLANDS }
 var map_type := MapType.CLASSIC
+# What the next game main.gd starts will be (Settings sets these; tests can too,
+# e.g. H.use_env_map()). They outlive a game, so "New game" keeps the choice.
+static var next_speed := GameSpeed.Speed.SHORT
+static var next_map := MapType.CLASSIC
 
 # A new game. Tests make GameState.new() (the Short game on the classic map they
 # were tuned for); main.gd passes the speed and map chosen in Settings.
@@ -164,8 +168,13 @@ func _init(game_speed := GameSpeed.Speed.SHORT, map_kind := MapType.CLASSIC) -> 
 	speed = game_speed
 	map_type = map_kind
 	GameSpeed.current = game_speed # (one game at a time: every rule reads it)
+	GameSpeed.islands = map_kind == MapType.ISLANDS
 	next_request_turn = GameSpeed.at(SunDaughter.REQUEST_FROM)
-	terrain = Terrain.generate(ais.map(func(f): return f.city_pos))
+	if map_kind == MapType.ISLANDS:
+		make_islands()
+	else:
+		HexMap.set_size(15, 11)
+		terrain = Terrain.generate(ais.map(func(f): return f.city_pos))
 	skoll = Skoll.new(self)
 	rifts = Rifts.new(self)
 	player.is_player = true
@@ -211,6 +220,8 @@ func start_landing() -> void:
 func can_land_at(cell: Vector2i) -> bool:
 	if not HexMap.in_bounds(cell) or not passable(cell):
 		return false
+	if map_type == MapType.ISLANDS and (island_of.get(cell, -1) != player_island or terrain_at(cell) == Terrain.Type.ROOT):
+		return false # each people lands on its own island (Landfall)
 	for f in ais:
 		if HexMap.hex_distance(cell, f.city_pos) < MIN_LANDING_DISTANCE:
 			return false
@@ -261,6 +272,7 @@ func end_turn() -> void:
 	for f in ais:
 		ai_take_turn(f)
 	turn += 1
+	grow_roots() # (the island map: roots of Yggdrasil reach out over the water)
 	if turn == GameSpeed.at(Rifts.RIFT_TURN):
 		rifts.place() # hidden until Sköll comes through one
 	skoll.take_turn()
@@ -393,6 +405,69 @@ func wolf_slain(f: Faction) -> void:
 	else:
 		end_game("The %s slew the wolf" % f.name, "Sköll is dead, but the glory is theirs.")
 
+# --- Islands -------------------------------------------------------------------
+# The island map (island_map.gd): each people on its own island, joined by root
+# bridges; a middle island the roots reach later; Sköll's island at the top edge.
+var island_of := {} # land hex -> island number (IslandMap: 0-3 peoples, MIDDLE, SKOLL)
+var player_island := -1 # the island the player lands on
+var middle_island := NO_CELL # the middle island's centre (the crater of GDD step 3)
+var skoll_den := NO_CELL # where Sköll waits on his island
+var middle_roots: Array = [] # for each people's island, the root hexes still growing toward the middle
+var skoll_root: Array[Vector2i] = [] # his root, from his island toward the middle
+
+func make_islands() -> void:
+	HexMap.set_size(IslandMap.COLS, IslandMap.ROWS)
+	var map := IslandMap.generate()
+	terrain = map["terrain"]
+	island_of = map["island_of"]
+	middle_island = map["middle"]
+	skoll_den = map["den"]
+	middle_roots = map["middle_roots"]
+	skoll_root.assign(map["skoll_root"])
+	var slots := [0, 1, 2, 3]
+	slots.shuffle() # who lands where is random; the player gets the island left over
+	var cities: Array = map["cities"]
+	for i in ais.size():
+		ais[i].city_pos = cities[slots[i]]
+	player_island = slots[3]
+	for c in island_of:
+		if island_of[c] == IslandMap.SKOLL:
+			ash[c] = true # his island is dead land: nobody's, no ruins, no outposts
+
+# The roots grow each turn (from GameSpeed.skoll_howl, when he appears): the
+# peoples' roots reach the middle island on GameSpeed.roots_reach_centre, his
+# own root a turn or two later (GameSpeed.skoll_arrival), when he crosses.
+func grow_roots() -> void:
+	if map_type != MapType.ISLANDS:
+		return
+	var start := GameSpeed.skoll_howl()
+	var lines: Array = middle_roots.duplicate()
+	var dones: Array = []
+	for r in middle_roots:
+		dones.append(GameSpeed.roots_reach_centre())
+	lines.append(skoll_root)
+	dones.append(GameSpeed.skoll_arrival())
+	var reached_middle := false
+	for i in lines.size():
+		var path: Array = lines[i]
+		var was := IslandMap.grown(path.size(), turn - 1, start, dones[i])
+		var now := IslandMap.grown(path.size(), turn, start, dones[i])
+		for k in range(was, now):
+			terrain[path[k]] = Terrain.Type.ROOT
+		if i < middle_roots.size() and now == path.size() and was < path.size():
+			reached_middle = true
+	if reached_middle and turn == GameSpeed.roots_reach_centre():
+		add_message("The roots of Yggdrasil have reached the middle island. Every people can walk there now: there are ruins on it.")
+
+# Is this hex part of a root still growing (not walkable yet)?
+func root_growing(c: Vector2i) -> bool:
+	if terrain_at(c) != Terrain.Type.WATER:
+		return false
+	for path in middle_roots + [skoll_root]:
+		if c in path:
+			return true
+	return false
+
 # --- Ash ----------------------------------------------------------------------
 # Each time Sköll comes through a rift, ASH_PER_CYCLE hexes turn to ash,
 # spreading in from the map's edges, from ash already there, and around the
@@ -410,6 +485,10 @@ func spread_ash(origin: Vector2i) -> void:
 			if is_ash(c) or not passable(c) or next_to_a_city(c):
 				continue
 			var edge := col == 0 or row == 0 or col == HexMap.COLS - 1 or row == HexMap.ROWS - 1
+			if map_type == MapType.ISLANDS:
+				if terrain_at(c) == Terrain.Type.ROOT:
+					continue # the roots never die
+				edge = HexMap.neighbours(c).any(func(n): return terrain_at(n) == Terrain.Type.WATER) # the sea eats the coasts
 			var near := HexMap.hex_distance(c, origin) <= 1 or HexMap.neighbours(c).any(func(n): return is_ash(n))
 			if edge or near:
 				options.append(c)
@@ -507,9 +586,9 @@ func judge_readiness() -> void:
 	var holder := daughter.holder
 	if holder == null or not holder.is_alive():
 		return
-	if turn == GameSpeed.at(Skoll.WARNING_TURN) and holder == player:
-		add_message("%s is afraid. When Sköll comes (turn %d) she wants city defence %d+ and army Strength %d+." % [SunDaughter.NAME.capitalize(), GameSpeed.at(Skoll.ARRIVAL_TURN), SunDaughter.READY_DEFENCE, SunDaughter.READY_ARMY])
-	if turn == GameSpeed.at(Skoll.ARRIVAL_TURN):
+	if turn == GameSpeed.skoll_howl() and holder == player:
+		add_message("%s is afraid. When Sköll comes (turn %d) she wants city defence %d+ and army Strength %d+." % [SunDaughter.NAME.capitalize(), GameSpeed.skoll_arrival(), SunDaughter.READY_DEFENCE, SunDaughter.READY_ARMY])
+	if turn == GameSpeed.skoll_arrival():
 		add_message(daughter.judge_readiness(city_defence(holder), army_power(holder)))
 
 # --- Food -------------------------------------------------------------------
@@ -743,7 +822,11 @@ func ai_scout(u: Unit) -> void:
 		update_sight_for(f)
 
 # The closest hex this faction has never seen (NO_CELL if it has seen everything).
+# On the island map: the nearest hex it can actually walk to that borders the
+# unknown (most unseen hexes there are sea, and a scout can't swim).
 func nearest_unexplored(f: Faction, from: Vector2i) -> Vector2i:
+	if map_type == MapType.ISLANDS:
+		return nearest_frontier(f, from)
 	var best := NO_CELL
 	var best_d := 999
 	for row in HexMap.ROWS:
@@ -756,6 +839,20 @@ func nearest_unexplored(f: Faction, from: Vector2i) -> Vector2i:
 				best_d = d
 				best = c
 	return best
+
+func nearest_frontier(f: Faction, from: Vector2i) -> Vector2i:
+	var seen := {from: true}
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		if c != from and HexMap.neighbours(c).any(func(n): return not f.explored.has(n) and terrain_at(n) != Terrain.Type.WATER):
+			return c
+		for n in HexMap.neighbours(c):
+			if seen.has(n) or not f.explored.has(n) or is_blocked(n) or is_city(n) or not may_enter(f, n):
+				continue
+			seen[n] = true
+			queue.append(n)
+	return NO_CELL
 
 # The first step on the shortest way from "from" to "goal" around mountains,
 # water, units and cities (the goal itself may be occupied: you step next to
@@ -797,17 +894,17 @@ func ai_build(f: Faction) -> void:
 	if not f.is_alive():
 		return
 	ai_sell_industry(f)
-	if turn >= GameSpeed.at(Skoll.WARNING_TURN) and f.walls < MAX_WALLS:
+	if turn >= GameSpeed.skoll_howl() and f.walls < MAX_WALLS:
 		if not build_walls(f) and skoll.active and skoll.target == f:
 			ai_buy_with_gold(f, GameSpeed.cost(WALL_COST)) # Sköll is coming for it: Gold makes up what Industry lacks
 			build_walls(f)
 		return # saving up for walls
-	if turn < GameSpeed.at(Skoll.WARNING_TURN) and f.outposts.size() < AI_MAX_OUTPOSTS and f.industry >= GameSpeed.cost(OUTPOST_COST):
+	if turn < GameSpeed.skoll_howl() and f.outposts.size() < AI_MAX_OUTPOSTS and f.industry >= GameSpeed.cost(OUTPOST_COST):
 		var spots := outpost_spots(f)
 		if not spots.is_empty():
 			build_outpost(f, spots.pick_random())
 			return
-	if f.scout_count() == 0 and turn < GameSpeed.at(Skoll.WARNING_TURN) and f.industry >= GameSpeed.cost(SCOUT_COST):
+	if f.scout_count() == 0 and turn < GameSpeed.skoll_howl() and f.industry >= GameSpeed.cost(SCOUT_COST):
 		build_scout(f)
 		return
 	if f.industry >= GameSpeed.cost(UNIT_COST) and gold_change(f) - ARMY_GOLD >= 0:
@@ -843,7 +940,7 @@ func daughter_value(f: Faction) -> int:
 		value -= SunDaughter.FEAR_LOOSE
 		if skoll.target == f:
 			value -= SunDaughter.FEAR_HUNTED
-	elif turn >= GameSpeed.at(Skoll.WARNING_TURN):
+	elif turn >= GameSpeed.skoll_howl():
 		value -= SunDaughter.FEAR_HOWLING
 	var giver: Faction = daughter.holder if daughter.holder != null else player
 	var stronger := army_power(f) - army_power(giver)
@@ -1129,7 +1226,7 @@ func ai_wars_turn() -> void:
 			var key := pair_key(a, b)
 			if ai_war_since.has(key):
 				if a.name < b.name and turn - ai_war_since[key] >= GameSpeed.span(AI_PEACE_AFTER):
-					var chance := AI_PEACE_CHANCE * (2.0 if turn >= GameSpeed.at(Skoll.WARNING_TURN) else 1.0)
+					var chance := AI_PEACE_CHANCE * (2.0 if turn >= GameSpeed.skoll_howl() else 1.0)
 					if randf() < chance:
 						ai_war_since.erase(key)
 						ai_truce_until[key] = turn + GameSpeed.span(Diplomacy.TRUCE_TURNS)
@@ -1906,7 +2003,7 @@ func outpost_spots(f: Faction) -> Array[Vector2i]:
 	return spots
 
 func can_place_outpost(f: Faction, c: Vector2i) -> bool:
-	if not HexMap.in_bounds(c) or not can_see(f, c) or not passable(c) or is_ash(c):
+	if not HexMap.in_bounds(c) or not can_see(f, c) or not passable(c) or is_ash(c) or terrain_at(c) == Terrain.Type.ROOT:
 		return false
 	if HexMap.hex_distance(c, f.city_pos) > OUTPOST_RANGE:
 		return false
@@ -2074,6 +2171,8 @@ func pop_defence(f: Faction) -> int:
 # them are only seen while in sight. The AI plays by the same fog for
 # exploring, ruins and outposts.
 func can_see(f: Faction, cell: Vector2i) -> bool:
+	if skoll.on_island and (island_of.get(cell, -1) == IslandMap.SKOLL or cell in skoll_root):
+		return true # everyone watches the wolf on his island and his root creeping closer
 	if f.is_alive() and HexMap.hex_distance(cell, f.city_pos) <= city_sight(f):
 		return true
 	for o in f.outposts:

@@ -20,6 +20,7 @@ func explore_goal(s, u) -> Vector2i:
 
 func _initialize() -> void:
 	await process_frame
+	H.use_env_map()
 	seed(2026)
 	var bad := {}
 	var ends := {}

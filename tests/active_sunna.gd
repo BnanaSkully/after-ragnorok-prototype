@@ -23,6 +23,7 @@ func play_turn(s) -> void:
 
 func _initialize() -> void:
 	var m; var s
+	H.use_env_map()
 	# Part 2: full games
 	var n_games: int = H.games(300)
 	var ends := {}; var bad := {}
