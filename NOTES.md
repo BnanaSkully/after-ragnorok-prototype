@@ -124,6 +124,14 @@ CLAUDE.md holds the rules for working; this file holds the history.
 - Choices made: the queue takes each turn's Industry income (after upkeep and tribute), not the store, so the store stays for diplomacy and Sunna's requests; buying at once stays 1 to 1 with no premium (a premium would change the whole economy and every AI); the AIs keep buying at once, so simulations are unchanged unless the player queues (identical seeded output on main and the branch); outposts aren't queued (they need a hex)
 - Test lesson: a small event can cost population, which lowers supply below the armies you already have. queue_test first flagged that as "armies over supply"; it now only flags a NEW army built over supply
 
+## Game speeds and the island map (2026-12-03, GDD build step 2)
+
+- Built overnight while Nathan slept, from the GDD (build order step 2). Read CLAUDE.md, NOTES.md and every GDD tab first
+- Choices Claude made where the GDD left them open (to show Nathan): costs and recurring gaps scale x2 / x3 (PACE), beats x4 / x6 (like Civ's speeds); Short on the classic map keeps the prototype's calendar, only the island map follows the GDD beats; no root bridge across the top (Sköll's side); Sköll's first crossing hunts a random city (scent-weighted); 12 ruins on the bigger map; a real game starts on the island map at Short (Normal has too little to do until steps 3-4); the classic map stays as a Settings option and every test's default, so the old numbers can still be compared
+- Bug learnt: the first root-path walk stepped to the neighbour nearest its target, and when another island stood in the way it could zig-zag forever, filling memory. It now never steps back over itself and gives up after COLS + ROWS hexes; checks_pass then rejects the map
+- Test lesson: full-game loops that never await a frame must free() each main.tscn; queue_free() kept all 300 games in memory (fine on the small map, out of memory on the island map)
+- Measurements are in CLAUDE.md "Game speeds and the island map"
+
 ## Ideas parked (see CLAUDE.md "Later")
 
 Faction names, the Daughter's name, Crossing text, small-event and ruin text, a choice when you find a rift (e.g. seal it: changes Sköll, ask first), AIs using fog of war to chase a rogue Daughter, AI landing choice, AI-to-AI diplomacy and trading, combat defence bonus, paying an AI to join your war, mini-games, full rifts (Doom-creatures, seasons, underground travel). The old Long Night design (chain, rogues, warbands) is parked in CLAUDE.md "Later".
