@@ -121,6 +121,7 @@ var queue_army_button: Button # "Queue": adds an army to the city's production q
 var queue_scout_button: Button
 var queue_box: VBoxContainer # the production queue (rebuilt by update_queue)
 var walls_button: Button # "City buildings...": opens the city buildings panel (walls, granary...)
+var sell_button: Button # the Market sells Industry for Gold
 var build_info: Label
 var city_panel: PanelContainer
 var city_buttons: VBoxContainer
@@ -553,6 +554,7 @@ func build_build_panel() -> void:
 	queue_scout_button = panel_button("Queue", on_queue.bind("scout"), row)
 	outpost_button = panel_button("", on_outpost_button, box)
 	walls_button = panel_button("City buildings...", on_open_city, box)
+	sell_button = panel_button("Sell %d Industry for %d Gold" % [GameState.SELL_INDUSTRY, GameState.SELL_GOLD], on_sell_industry, box)
 	trade_button = panel_button("Trade %s..." % SunDaughter.NAME, on_open_trade, box)
 	scout_button.tooltip_text = "A scout: 2 moves, sees 3 hexes, costs %d Gold a turn, but Strength %d. Up to %d." % [GameState.SCOUT_GOLD, Unit.SCOUT_STRENGTH, GameState.MAX_SCOUTS]
 	outpost_button.tooltip_text = "Found an outpost on a hex you can see, within %d of your city. Income by land: plains +2 Food, forest +1 Food +1 Industry, hills +2 Industry. An enemy at war can take it if nobody guards it." % GameState.OUTPOST_RANGE
@@ -597,6 +599,10 @@ func update_queue(playing: bool) -> void:
 		var hurry := panel_button("Finish now (%d)" % cost, on_hurry, head, 13)
 		hurry.disabled = not playing or p.industry < cost
 		hurry.tooltip_text = "Pay the %d Industry the %s still needs from your store (%d) and finish it this turn." % [cost, state.item_name(key), p.industry]
+		var price := state.gold_hurry_cost(p)
+		var buy := panel_button("Buy (%d Gold)" % price, on_hurry_gold, head, 13)
+		buy.disabled = not playing or p.gold < price
+		buy.tooltip_text = "Buy the %s now with Gold: %d Gold for each Industry it still needs (%d), from your %d Gold. Gold also pays your armies, so keep some." % [state.item_name(key), GameState.BUY_GOLD_PER_INDUSTRY, cost, p.gold]
 	for i in p.queue.size():
 		var key: String = p.queue[i]
 		var row := buy_row(queue_box)
@@ -620,6 +626,14 @@ func on_unqueue(index: int) -> void:
 
 func on_hurry() -> void:
 	state.player_hurry()
+	refresh()
+
+func on_hurry_gold() -> void:
+	state.player_hurry_gold()
+	refresh()
+
+func on_sell_industry() -> void:
+	state.player_sell_industry()
 	refresh()
 
 # --- Sunna panel -------------------------------------------------------------------------
@@ -829,6 +843,8 @@ func update_buttons() -> void:
 	outpost_button.disabled = not playing or (not placing_outpost and (p.industry < GameState.OUTPOST_COST or state.outpost_spots(p).is_empty()))
 	outpost_button.text = "Cancel the outpost" if placing_outpost else "Outpost (%d)" % GameState.OUTPOST_COST
 	walls_button.disabled = not playing
+	sell_button.disabled = not playing or not state.can_sell_industry(state.player)
+	sell_button.tooltip_text = ("Your Market sells %d Industry for %d Gold (you have %d Industry, %d Gold). Gold pays your armies and buys things at once." % [GameState.SELL_INDUSTRY, GameState.SELL_GOLD, state.player.industry, state.player.gold]) if state.player.buildings.has("market") else "Build a Market (City buildings...) to sell spare Industry for Gold."
 	trade_button.disabled = not playing or not state.can_trade_daughter()
 	update_diplomacy_panel(playing)
 	update_sunna_panel()

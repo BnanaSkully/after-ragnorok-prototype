@@ -41,8 +41,12 @@ func strong_turn(s) -> void:
 		s.player_build_outpost(spots[0])
 	s.player_build_building("market")
 	s.player_build_building("granary")
+	while p.industry >= 20 + GameState.SELL_INDUSTRY and s.can_sell_industry(p): # spare Industry -> Gold
+		var had: int = p.industry
+		s.player_sell_industry()
+		if p.industry == had: break # a pop-up is waiting: can't act yet
 	for i in 4:
-		if s.gold_change(p) - GameState.ARMY_GOLD < 0: break
+		if s.gold_change(p) - GameState.ARMY_GOLD < 0 and p.gold < 10 * GameState.ARMY_GOLD: break # paid by income, or 10 turns banked
 		var before: int = p.units.size()
 		s.player_build_unit()
 		if p.units.size() == before: break

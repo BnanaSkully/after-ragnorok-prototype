@@ -16,7 +16,7 @@ const BARRACKS_SUPPLY := 2
 # In the order the build panel lists them (and the AI considers them).
 const LIST := {
 	"granary": {"name": "Granary", "cost": 8, "text": "+%d Food a turn" % GRANARY_FOOD},
-	"market": {"name": "Market", "cost": 12, "text": "+%d Gold a turn (Gold pays your armies' upkeep)" % MARKET_GOLD},
+	"market": {"name": "Market", "cost": 12, "text": "+%d Gold a turn, and lets you sell spare Industry for Gold (Gold pays your armies' upkeep)" % MARKET_GOLD},
 	"workshop": {"name": "Workshop", "cost": 12, "text": "+%d Industry a turn" % WORKSHOP_INDUSTRY},
 	"watchtower": {"name": "Watchtower", "cost": 6, "text": "your city sees %d hexes further, +%d city defence" % [WATCHTOWER_SIGHT, WATCHTOWER_DEFENCE]},
 	"forge": {"name": "Forge", "cost": 10, "text": "every army unit you build from now on has +%d Strength" % FORGE_STRENGTH},

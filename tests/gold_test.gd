@@ -53,8 +53,32 @@ func _initialize() -> void:
 	print("7. only scouts and %+d Gold a turn: scouts %d -> %d (expect %s)" % [change2, scouts_before, p.scout_count(), "one fewer" if change2 < 0 else "the same"])
 	m.queue_free()
 
+	# buying with Gold: Finish now paid in Gold, and the Market selling Industry
+	m = new_game(); s = m.state; p = s.player
+	p.industry = 0; p.gold = 30
+	s.player_queue("walls")
+	var price: int = s.gold_hurry_cost(p)
+	s.player_hurry_gold()
+	print("8. buy walls with Gold: price %d (expect %d x %d = %d), walls %d (expect 1), Gold 30 -> %d (expect %d), queue empty=%s" % [price, GameState.WALL_COST, GameState.BUY_GOLD_PER_INDUSTRY, GameState.WALL_COST * GameState.BUY_GOLD_PER_INDUSTRY, p.walls, p.gold, 30 - price, p.queue.is_empty()])
+	p.gold = 5
+	s.player_queue("walls")
+	s.player_hurry_gold()
+	print("   with only 5 Gold: walls %d (expect 1), Gold %d (expect 5)" % [p.walls, p.gold])
+	p.queue.clear()
+	p.industry = 12
+	s.player_sell_industry()
+	print("9. no Market: selling leaves Industry %d (expect 12), Gold %d (expect 5)" % [p.industry, p.gold])
+	p.buildings["market"] = true
+	s.player_sell_industry(); s.player_sell_industry(); s.player_sell_industry()
+	print("   with a Market, 3 sales of %d: Industry %d (expect 2), Gold %d (expect %d)" % [GameState.SELL_INDUSTRY, p.industry, p.gold, 5 + 2 * GameState.SELL_GOLD])
+	var ai = s.ais[0]
+	ai.buildings["market"] = true; ai.industry = 40; ai.gold = 0
+	s.ai_sell_industry(ai)
+	print("10. an AI with a Market and 40 Industry sells down to %d (expect under %d), Gold %d" % [ai.industry, GameState.AI_KEEP_INDUSTRY + GameState.SELL_INDUSTRY, ai.gold])
+	m.queue_free()
+
 	var n_games: int = H.games(300)
-	var st := {"your Gold on turn 20": 0.0, "your armies on turn 20": 0.0, "AI armies on turn 20": 0.0, "AI Gold on turn 20": 0.0, "AI Markets on turn 20": 0.0, "desertions a game (you)": 0.0, "desertions a game (AIs)": 0.0}
+	var st := {"AI Industry on turn 20": 0.0, "your Gold on turn 20": 0.0, "your armies on turn 20": 0.0, "AI armies on turn 20": 0.0, "AI Gold on turn 20": 0.0, "AI Markets on turn 20": 0.0, "desertions a game (you)": 0.0, "desertions a game (AIs)": 0.0}
 	var bad := {}; var ends := {}
 	for g in n_games:
 		m = load("res://main.tscn").instantiate()
@@ -81,6 +105,7 @@ func _initialize() -> void:
 				for f in s.ais:
 					st["AI armies on turn 20"] += s.army_count(f) / (3.0 * n_games)
 					st["AI Gold on turn 20"] += f.gold / (3.0 * n_games)
+					st["AI Industry on turn 20"] += f.industry / (3.0 * n_games)
 					st["AI Markets on turn 20"] += (1.0 if f.buildings.has("market") else 0.0) / (3.0 * n_games)
 			for f in s.factions:
 				if f.gold < 0: bad["Gold below 0 after a turn"] = 1
