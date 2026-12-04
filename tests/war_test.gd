@@ -84,10 +84,14 @@ func _initialize() -> void:
 		if r.at_war: declared = true; break
 	print("7. after peace (truce until turn %d), Greek Trust -10, 50 tries on turn %d: declared war=%s (expect false)" % [r.truce_until, s.turn, declared])
 	s.turn = r.truce_until
-	for i in 100:
+	var warned_on := -1
+	for i in 20: # (it warns first: a few turns pass before it strikes)
+		s.messages.clear()
 		r.rival_consider_war()
+		if warned_on < 0 and s.messages.any(func(x): return x.begins_with("WARNING")): warned_on = s.turn
 		if r.at_war: declared = true; break
-	print("   after the truce: declared war=%s (expect true)" % declared)
+		s.turn += 1
+	print("   after the truce: warned on turn %d, declared war=%s on turn %d (expect true, at least %d turns after the warning)" % [warned_on, declared, s.turn, s.mind_of(greek).warn_turns()])
 	m.queue_free()
 	# 8. attacking your own ally breaks the oath and declares war
 	m = new_game(); s = m.state; celtic = s.ais[1]

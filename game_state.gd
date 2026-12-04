@@ -74,8 +74,7 @@ const OUTPOST_SIGHT := 2 # fog of war: an outpost sees this far
 const MAX_OUTPOSTS := 3 # per faction
 const AI_MAX_OUTPOSTS := 2 # the AI stops at this many
 # Wars between AI factions (their wars with the player are in diplomacy.gd)
-const AI_WAR_GAP := 4 # an AI may declare war on another AI whose army is this much weaker...
-const AI_WAR_CHANCE := 0.05 # ...with this chance each turn
+# (AIs go to war on each other when their goal calls for it: ai_mind.gd, ai_wars_turn.)
 const AI_PEACE_AFTER := 4 # after this many turns of war, two AIs may make peace...
 const AI_PEACE_CHANCE := 0.2 # ...with this chance each turn (twice as likely once Sköll howls)
 # Taking cities in war: the city becomes the winner's tributary
@@ -124,6 +123,7 @@ var daughter := SunDaughter.new()
 var skoll: Skoll
 var rifts: Rifts # the rifts in the void Sköll comes through (rifts.gd)
 var relations: Array[Diplomacy] = [] # the player's relationship with each AI faction
+var minds: Array[AIMind] = [] # each AI people's leader, personality and current goal (ai_mind.gd)
 var diplomacy_action_used := false # the player's one diplomatic action this turn (shared)
 var diplomacy_log: Array[String] = [] # what the factions remember, newest last
 const DIPLOMACY_LOG_SIZE := 5
@@ -182,6 +182,7 @@ func _init(game_speed := GameSpeed.Speed.SHORT, map_kind := MapType.CLASSIC) -> 
 	for f in ais:
 		factions.append(f)
 		relations.append(Diplomacy.new(self, f))
+		minds.append(AIMind.new(self, f))
 		f.add_unit(f.city_pos) # each AI starts with one army unit in its city...
 		f.add_unit(free_spot_near(f.city_pos), Unit.Kind.SCOUT) # ...and a scout next to it
 
@@ -271,6 +272,8 @@ func end_turn() -> void:
 		return # (answer the offer or choice first)
 	messages.clear()
 	ai_rebellions()
+	for m in minds:
+		m.think() # each AI keeps its goal or picks a new one (ai_mind.gd)
 	for r in relations:
 		r.rival_consider_war() # before its units move, so a war (or betrayal) can strike at once
 	ai_wars_turn()
@@ -789,6 +792,7 @@ func starve(f: Faction) -> void:
 # chase the Daughter if she's in the open, fall back home if Sköll is loose, or
 # step to a random free neighbouring hex.
 func ai_take_turn(f: Faction) -> void:
+	mind_of(f).look_for_sunna()
 	for u in f.units.duplicate(): # copy: units can die during the loop
 		if not u in f.units:
 			continue
@@ -815,11 +819,12 @@ func ai_take_turn(f: Faction) -> void:
 			continue
 		if u.pos == f.city_pos and f.units.size() > 1:
 			continue # this one guards the city
-		if daughter.is_rogue():
-			if HexMap.is_neighbour(u.pos, daughter.pos):
+		var her := ai_sunna_goal(f, u)
+		if her != NO_CELL:
+			if HexMap.is_neighbour(u.pos, daughter.pos) and her == daughter.pos:
 				try_persuade(u)
 				continue
-			var toward := step_toward(u.pos, daughter.pos, f)
+			var toward := step_toward(u.pos, her, f)
 			if toward == NO_CELL and daughter.at_crater and turn < GameSpeed.roots_reach_centre() and u.pos != root_foot(f) and root_foot(f) != NO_CELL:
 				toward = step_toward(u.pos, root_foot(f), f) # the root hasn't landed yet: wait at its foot
 			if toward != NO_CELL:
@@ -860,6 +865,20 @@ func ai_take_turn(f: Faction) -> void:
 				options.append(c)
 		if not options.is_empty():
 			enter_hex(u, options.pick_random())
+
+# Where this AI army should go after Sunna in the open (NO_CELL: it doesn't).
+# Fair play (GDD): it only goes where it saw her, like the player. Its armies
+# go after her when its goal is to win her, or when she is right there (3 hexes).
+func ai_sunna_goal(f: Faction, u: Unit) -> Vector2i:
+	if not daughter.is_rogue():
+		return NO_CELL
+	var m := mind_of(f)
+	var seen_now := daughter.at_crater or can_see(f, daughter.pos)
+	if seen_now and (m.wants_sunna() or HexMap.hex_distance(u.pos, daughter.pos) <= 3):
+		return daughter.pos
+	if m.wants_sunna():
+		return m.sunna_goal()
+	return NO_CELL
 
 # An AI scout: heads for the nearest ruins it has seen, otherwise for the
 # nearest hex it hasn't explored yet; it never attacks. While Sunna waits in
@@ -990,6 +1009,12 @@ func ai_build(f: Faction) -> void:
 		if not crater_spots.is_empty():
 			build_outpost(f, crater_spots.pick_random()) # the living land round the crater: worth claiming
 			return
+	var m := mind_of(f)
+	if m.conquering() != null and not (skoll.active and skoll.target == f) and f.industry >= GameSpeed.cost(UNIT_COST) and gold_change(f) - ARMY_GOLD >= 0:
+		if build_unit(f):
+			return # set on conquest: armies first
+	if turn < GameSpeed.skoll_howl() and m.goal == AIMind.Goal.BUILD_UP and f.walls < MAX_WALLS and build_walls(f):
+		return # building up before Sköll: walls early, when it can afford them
 	if turn >= GameSpeed.skoll_howl() and f.walls < MAX_WALLS:
 		if not build_walls(f) and skoll.active and skoll.target == f:
 			ai_buy_with_gold(f, GameSpeed.cost(WALL_COST)) # Sköll is coming for it: Gold makes up what Industry lacks
@@ -1050,6 +1075,8 @@ func daughter_value(f: Faction) -> int:
 func ai_wants_rid_of_daughter(f: Faction) -> bool:
 	if not daughter.shelters_with(f) or turn < GameSpeed.at(SunDaughter.TRADE_TURN):
 		return false
+	if mind_of(f) != null and not mind_of(f).would_give_her_up():
+		return false # a devoted leader never gives her up
 	return daughter_value(f) < 0 or (skoll.active and skoll.target == f)
 
 func can_trade_daughter() -> bool:
@@ -1101,6 +1128,13 @@ func relation(f: Faction) -> Diplomacy:
 	for r in relations:
 		if r.other == f:
 			return r
+	return null
+
+# This AI faction's mind: its leader, personality and goal (null for the player).
+func mind_of(f: Faction) -> AIMind:
+	for m in minds:
+		if m.faction == f:
+			return m
 	return null
 
 # The relationship whose offer is waiting for the player's answer (or null).
@@ -1313,28 +1347,36 @@ func at_war(a: Faction, b: Faction) -> bool:
 func pair_key(a: Faction, b: Faction) -> String:
 	return a.name + "|" + b.name if a.name < b.name else b.name + "|" + a.name
 
-# Wars between the AI factions: a much stronger AI may declare war on a weaker
-# one; after a few turns of war they may make peace (more often once Sköll howls).
+# Wars between the AI factions. An AI goes to war on another only when its goal
+# calls for it (AIMind: conquering it, or winning Sunna from it), and only after
+# it has threatened it for a few turns. After a few turns of war they may make
+# peace (more often once Sköll howls), unless one is still set on conquering
+# the other.
 func ai_wars_turn() -> void:
 	for a in ais:
+		if not a.is_alive():
+			continue
+		var m := mind_of(a)
 		for b in ais:
-			if a == b or not a.is_alive() or not b.is_alive():
+			if a == b or not b.is_alive():
 				continue
 			var key := pair_key(a, b)
 			if ai_war_since.has(key):
 				if a.name < b.name and turn - ai_war_since[key] >= GameSpeed.span(AI_PEACE_AFTER):
 					var chance := AI_PEACE_CHANCE * (2.0 if turn >= GameSpeed.skoll_howl() else 1.0)
+					if mind_of(a).conquering() == b or mind_of(b).conquering() == a:
+						chance = 0.0 if turn - ai_war_since[key] < GameSpeed.span(AI_PEACE_AFTER) * 2 else chance
 					if randf() < chance:
 						ai_war_since.erase(key)
 						ai_truce_until[key] = turn + GameSpeed.span(Diplomacy.TRUCE_TURNS)
 						add_message("The %s and the %s made peace." % [a.name, b.name])
-			elif turn >= ai_truce_until.get(key, 0) and not tribute_bound(a, b) and randf() < AI_WAR_CHANCE:
-				var gap := army_power(a) - army_power(b)
-				# a much weaker neighbour, or one holding the sun a believes is its own
-				if gap >= AI_WAR_GAP:
-					ai_declare_war(a, b)
-				elif daughter.shelters_with(b) and gap >= 0:
-					ai_declare_war(a, b, "they want %s, their lost sun" % SunDaughter.claim_name(a))
+				continue
+			if turn < ai_truce_until.get(key, 0) or tribute_bound(a, b):
+				continue
+			var why := m.wants_war_on(b)
+			if why != "" and m.ready_to_strike(b, why):
+				m.threat = ""
+				ai_declare_war(a, b, why)
 
 func ai_declare_war(a: Faction, b: Faction, why := "") -> void:
 	if tribute_bound(a, b):
@@ -1575,6 +1617,8 @@ func ai_siege_target(f: Faction) -> Faction:
 			var d := HexMap.hex_distance(f.city_pos, g.city_pos)
 			if daughter.shelters_with(g):
 				d -= SunDaughter.CLAIM_SIEGE_PULL # take her holder's city and she is yours
+			if mind_of(f) != null and mind_of(f).conquering() == g:
+				d -= 100 # the people it set out to conquer comes first
 			if d < best_d:
 				best_d = d
 				best = g
@@ -1698,7 +1742,7 @@ func maybe_sunna_request() -> void:
 		# An AI sheltering her is asked too: it grants if it has the Industry, else refuses.
 		next_request_turn = turn + GameSpeed.span(SunDaughter.REQUEST_GAP)
 		var ai := daughter.holder
-		if ai.industry >= AI_REQUEST_COST:
+		if ai.industry >= AI_REQUEST_COST and mind_of(ai).grants_request():
 			ai.industry -= AI_REQUEST_COST
 			daughter.change_favour(ai, SunDaughter.REQUEST_GRANTED)
 		else:

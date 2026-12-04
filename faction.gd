@@ -34,6 +34,7 @@ var known_rifts := {} # rifts it has found (hex -> true); forgotten when the rif
 # and can't be at war with it until it rises up. (A name, not a link, so two
 # factions never hold each other.)
 var overlord := ""
+var armies_lost := 0 # armies it has lost (killed, deserted, disbanded): an AI gives up a conquest after losing two (AIMind)
 var skoll_held := 0 # how many times its city held against Sköll, or its armies drove him back near it (Skoll.HELD_RANGE; Sunna rises only where a city has held: GameState.rise_missing)
 
 # (How a faction looks on screen, its colours, is up to the view: see main.gd.)
@@ -48,6 +49,8 @@ func add_unit(cell: Vector2i, kind := Unit.Kind.ARMY) -> Unit:
 	return u
 
 func remove_unit(u: Unit) -> void:
+	if u in units and not u.is_scout():
+		armies_lost += 1
 	units.erase(u)
 
 func scout_count() -> int:
