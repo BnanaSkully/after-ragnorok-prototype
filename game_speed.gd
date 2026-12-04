@@ -38,6 +38,7 @@ static var current := Speed.SHORT
 # far: the classic map keeps the prototype's calendar (Sköll's howling from
 # turn 10, arriving on 14), which every test was tuned on.
 const NORMAL_LENGTH := 160
+const METEOR_BEAT := 25 # Sunna falls as a meteor onto the middle island (GDD build step 3)
 const SKOLL_ISLAND_BEAT := 35 # Sköll appears on his own island; his root starts to grow
 const ROOTS_REACH_CENTRE_BEAT := 45 # the roots reach the middle (crater) island
 const SKOLL_CROSSES_BEAT := 47 # his root lands "a turn or two behind": he crosses and hunts
@@ -64,6 +65,10 @@ static func skoll_arrival() -> int:
 
 static func roots_reach_centre() -> int:
 	return beat(ROOTS_REACH_CENTRE_BEAT)
+
+# When Sunna's meteor falls (the island map only).
+static func meteor_turn() -> int:
+	return beat(METEOR_BEAT)
 
 # The turn a Short-game turn t becomes at this speed (a story beat).
 static func at(t: int) -> int:

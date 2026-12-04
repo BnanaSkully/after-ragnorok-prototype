@@ -83,6 +83,15 @@ const WALKER_GLOW := 1.5 # how bright its ring shines
 # bone paint in make_walker_figure).
 const HORDE_MODEL := preload("res://assets/models/units/warrior.glb")
 const HORDE_BONE := Color(0.5, 0.47, 0.4) # bone (lighter washed out to white under the lights)
+# The crater where Sunna fell (GDD step 3; no model yet, made in code): a warm
+# light over it, and her ward of light as a see-through golden dome while she
+# waits there (fainter after Sköll's first hit).
+const CRATER_LIGHT_COLOUR := Color(1.0, 0.82, 0.5)
+const CRATER_LIGHT_ENERGY := 4.0
+const CRATER_LIGHT_RANGE := 4.5 # lights the living land round it
+const WARD_COLOUR := Color(1.0, 0.85, 0.4)
+const WARD_RADIUS := 0.8
+const WARD_ALPHA := 0.16 # per hit the ward can still take
 const OUTPOST := preload("res://assets/models/props/outpost.glb")
 const OUTPOST_OFFSET := Vector3(0.0, 0.0, -0.42)
 const PEAK_TALL := preload("res://assets/models/props/peak_tall.glb")
@@ -183,6 +192,9 @@ var touches := {} # finger index -> where it is on the screen (phones and touch 
 var hexes := {} # Vector2i -> MeshInstance3D
 var rifts_now: Array = [] # shown_rifts(), worked out once a frame
 var season_lights := {} # rift hex -> its season light (update_season_glow)
+var crater_light: OmniLight3D
+var ward_dome: MeshInstance3D
+var ward_material: StandardMaterial3D
 var tiles := {} # the tile models, from TileKit3D.build_all(), shared by all hexes
 var tile_scenes := {} # tile key (a land, "settlement", "ruins", "rift") -> PackedScene
 var shore_scenes: Array[PackedScene] = [] # the shore rock pieces (SHORE_PROPS) that exist
@@ -326,8 +338,8 @@ func is_mountain_key(key: Variant) -> bool:
 # has found. Only Faction.known_rifts counts, so ash never gives away a hidden rift.
 func is_ashen(c: Vector2i) -> bool:
 	var s := state
-	if s.phase == GameState.Phase.LANDING:
-		return false
+	if s.phase == GameState.Phase.LANDING or s.is_crater_land(c):
+		return false # (the land round the crater has come alive)
 	if s.is_ash(c) or HexMap.neighbours(c).any(func(n): return s.is_ash(n)):
 		return true
 	for rift in s.player.known_rifts:
@@ -493,6 +505,7 @@ func _process(delta: float) -> void:
 	pan_with_keys(delta)
 	rifts_now = shown_rifts()
 	update_season_glow()
+	update_crater()
 	update_board()
 	update_cities()
 	update_marks()
@@ -944,6 +957,43 @@ func update_season_glow() -> void:
 		if not rifts_now.has(c):
 			season_lights[c].queue_free()
 			season_lights.erase(c)
+
+# The crater: a warm light once you have seen it, and the ward's dome while Sunna
+# waits in it (everyone can see the crater then: GameState.can_see).
+func update_crater() -> void:
+	var s := state
+	if s.crater == NO_CELL:
+		if crater_light != null:
+			crater_light.visible = false
+			ward_dome.visible = false
+		return
+	if crater_light == null:
+		var at := cell_position(s.crater)
+		crater_light = OmniLight3D.new()
+		crater_light.light_color = CRATER_LIGHT_COLOUR
+		crater_light.light_energy = CRATER_LIGHT_ENERGY
+		crater_light.omni_range = CRATER_LIGHT_RANGE
+		crater_light.position = at + Vector3(0, MODEL_GROUND * HEX_RADIUS + 1.2, 0)
+		add_child(crater_light)
+		var dome := SphereMesh.new()
+		dome.radius = WARD_RADIUS
+		dome.height = WARD_RADIUS
+		dome.is_hemisphere = true
+		ward_material = StandardMaterial3D.new()
+		ward_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ward_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ward_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		ward_material.no_depth_test = false
+		ward_dome = MeshInstance3D.new()
+		ward_dome.mesh = dome
+		ward_dome.material_override = ward_material
+		ward_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ward_dome.position = at + Vector3(0, hex_top(s.crater), 0)
+		add_child(ward_dome)
+	crater_light.visible = s.daughter.at_crater or s.player_can_see(s.crater)
+	ward_dome.visible = s.daughter.at_crater and s.daughter.ward > 0
+	if ward_dome.visible:
+		ward_material.albedo_color = Color(WARD_COLOUR, WARD_ALPHA * s.daughter.ward)
 
 func update_cities() -> void:
 	var used := 0

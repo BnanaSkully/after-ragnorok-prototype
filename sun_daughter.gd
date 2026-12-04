@@ -85,12 +85,27 @@ const CLAIM_DEMAND_CHANCE := 0.5 # when an AI makes an offer and wants her, chan
 const CLAIM_VALUE_MIN := -3 # it only demands her while she's worth at least this to it (daughter_value): a terrified people doesn't
 const CLAIM_SIEGE_PULL := 3 # an AI at war with her holder marches on that city as if it were this much nearer
 
+# The meteor (GDD build step 3, the island map only): she is not on the ark.
+# Nobody knows of her until she falls from a branch of Yggdrasil as a meteor
+# (GameSpeed.meteor_turn) onto the middle island. There she waits in the
+# crater, belonging to nobody (ROGUE, at_crater), until a people's unit
+# persuades her (Favour x 10%, as in the open). Her ward of light shields her:
+# each time Sköll reaches her it burns him and throws him back to his island
+# (Skoll.strike_ward); after WARD_HITS hits it is broken, and the next time he
+# reaches her he swallows her. The classic map keeps the old rule: she chooses
+# her protector at the Landing.
+const WARD_HITS := 2
+
 enum State { SHELTERED, ROGUE, SWALLOWED, RISEN }
 
 var state := State.SHELTERED
-var holder: Faction = null # who shelters her (she chooses at the Landing)
+var holder: Faction = null # who shelters her (she chooses at the Landing; on the island map, whoever wins her at the crater)
 var fed_turns := 0 # turns in a row her protector has kept its people fed
 var pos := HexMap.NO_CELL # where she stands while ROGUE
+var in_sky := false # the island map before the meteor: she hasn't fallen yet and nobody knows of her
+var at_crater := false # she has fallen and waits at the crater for a people to win her
+var ward := 0 # hits her ward of light can still take (only while at_crater)
+var heard := {} # at the crater: people's name -> the turn she last heard it (once a turn each)
 
 # Start of a new game: nobody holds her yet, and Favour is set.
 func reset(player: Faction, ai_factions: Array[Faction]) -> void:
@@ -98,6 +113,10 @@ func reset(player: Faction, ai_factions: Array[Faction]) -> void:
 	holder = null
 	fed_turns = 0
 	pos = HexMap.NO_CELL
+	in_sky = false
+	at_crater = false
+	ward = 0
+	heard = {}
 	player.favour = PLAYER_START_FAVOUR
 	for f in ai_factions:
 		f.favour = randi_range(RIVAL_FAVOUR_MIN, RIVAL_FAVOUR_MAX) # hidden from the player
@@ -130,6 +149,20 @@ func risen_with(f: Faction) -> bool:
 func is_rogue() -> bool:
 	return state == State.ROGUE
 
+# The island map: she hasn't fallen yet (before the meteor).
+func not_fallen() -> bool:
+	return in_sky
+
+# The meteor: she falls into the crater, belonging to nobody, her ward whole.
+func fall(cell: Vector2i) -> void:
+	state = State.ROGUE
+	holder = null
+	fed_turns = 0
+	pos = cell
+	in_sky = false
+	at_crater = true
+	ward = WARD_HITS
+
 func persuade_chance(f: Faction) -> float:
 	return clampf(f.favour * PERSUADE_PER_FAVOUR, 0.0, 1.0)
 
@@ -139,6 +172,7 @@ func go_rogue(cell: Vector2i) -> void:
 	holder = null
 	fed_turns = 0
 	pos = cell
+	at_crater = false
 
 # She agrees to shelter in this faction's city.
 func join(f: Faction) -> void:
@@ -146,6 +180,7 @@ func join(f: Faction) -> void:
 	holder = f
 	fed_turns = 0
 	pos = HexMap.NO_CELL
+	at_crater = false
 
 func change_favour(f: Faction, amount: int) -> void:
 	f.favour = clampi(f.favour + amount, 0, MAX_FAVOUR)
