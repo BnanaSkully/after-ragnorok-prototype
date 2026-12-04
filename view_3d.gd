@@ -907,7 +907,11 @@ func tint_overlay(tint: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_MUL # darkens the model's own colours, like the tint on the code tiles
-		m.albedo_color = tint
+		m.disable_fog = true # fog mixed into a multiply darkens instead of fogging
+		# Forward+ multiplies in linear light, where a tint of 0.4 counts as 0.13: give it the
+		# colour that becomes the tint itself, so fog memory and territory keep their old strength.
+		var linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+		m.albedo_color = tint.linear_to_srgb() if linear else tint
 		overlays[tint] = m
 	return overlays[tint]
 
