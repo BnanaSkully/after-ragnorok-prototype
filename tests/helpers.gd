@@ -54,3 +54,30 @@ static func use_env_map() -> void:
 		GameState.next_speed = GameSpeed.Speed.LONG
 	if sp != "":
 		print("(speed %s)" % sp)
+
+# The island map's racer (crater_test, active_sunna): while Sunna waits in
+# the crater, every unit not guarding the city heads for the root's foot, then
+# Sunna, and tries to persuade her from next to her.
+static func race(s) -> void:
+	answer_choices(s)
+	if s.has_pending_offer(): s.pending_relation().answer(false)
+	if not s.daughter.at_crater:
+		return
+	if s.player.scout_count() < GameState.MAX_SCOUTS:
+		s.player_build_scout() # a second envoy
+	for u in s.player.units.duplicate():
+		if not u in s.player.units or u.pos == s.player.city_pos and not u.is_scout():
+			continue
+		var guard := 0
+		while u in s.player.units and u.moves > 0 and s.daughter.at_crater and guard < 4:
+			guard += 1
+			if HexMap.is_neighbour(u.pos, s.daughter.pos):
+				s.player_unit_act(u, s.daughter.pos)
+				answer_choices(s)
+				break
+			var step: Vector2i = s.step_toward(u.pos, s.daughter.pos, s.player)
+			if step == HexMap.NO_CELL and s.root_foot(s.player) != u.pos and s.turn < GameSpeed.roots_reach_centre():
+				step = s.step_toward(u.pos, s.root_foot(s.player), s.player)
+			if step == HexMap.NO_CELL or not s.player_unit_act(u, step):
+				break
+			answer_choices(s)

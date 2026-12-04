@@ -32,6 +32,7 @@ func _initialize() -> void:
 		m = load("res://main.tscn").instantiate()
 		root.add_child(m)
 		s = m.state
+		s.start_crossing() # (main only calls it in _ready, a frame later: without it every AI's Favour stayed 0)
 		for step in 4: s.choose(s.Crossing.EVENTS[step]["choices"][(g >> step) & 1]["effects"])
 		s.start_landing()
 		var spots = H.landing_spots(s)
@@ -49,6 +50,7 @@ func _initialize() -> void:
 					for i in opts.size():
 						if s.can_afford(opts[i]["effects"]): pick = i; break
 				s.answer_choice(pick)
+			H.race(s) # (the island map: races for her at the crater; does nothing elsewhere)
 			var allied: bool = s.relations.any(func(r): return r.pact_active())
 			if not allied and s.daughter.shelters_with(s.player):
 				var best = null
