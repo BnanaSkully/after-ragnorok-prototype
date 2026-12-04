@@ -34,6 +34,7 @@ const SIGHT_RANGE := 2 # fog of war: he only sees this far; a rogue Daughter fur
 const SPEED := 2 # hexes a turn he walks toward the city he hunts (was 1; Nathan's playtest: "he isn't scary anymore")
 const RAGE_SPEED := 3 # once Sunna has risen he is mortal but enraged: he runs this fast at her city
 const SPRINT := 3 # hexes a turn he runs when hunting her in the open (she runs 1; was 2, kept faster than SPEED)
+const WARD_RECOVER := 2 # the island map: turns he licks his burns on his island after her ward of light throws him back (strike_ward)
 
 # The GameState (game_state.gd). A "weak" link: the game keeps this object alive,
 # but this object doesn't keep the game alive, so Godot can free both later.
@@ -50,6 +51,8 @@ var wounds := 0 # lowers his Strength until healed (see effective_strength)
 var away_until := 0 # driven back: he returns on this turn
 var returns := 0 # how many times he has come back
 var slain := false
+var on_island := false # the island map: he waits on his own island while his root grows
+var cross_turn := 0 # the island map: the turn he next runs along his root (0: GameSpeed.skoll_arrival)
 
 func _init(p_game: GameState) -> void:
 	_game = weakref(p_game)
@@ -70,10 +73,13 @@ func is_mortal() -> bool:
 	return game.daughter.is_risen() or game.daughter.is_swallowed()
 
 func take_turn() -> void:
-	if game.turn < WARNING_TURN or slain:
+	if game.turn < GameSpeed.skoll_howl() or slain:
 		return
-	if game.turn < ARRIVAL_TURN:
-		var left: int = ARRIVAL_TURN - game.turn
+	if game.map_type == GameState.MapType.ISLANDS and (on_island or (returns == 0 and not active)):
+		island_turn()
+		return
+	if game.turn < GameSpeed.skoll_arrival():
+		var left: int = GameSpeed.skoll_arrival() - game.turn
 		game.add_message("Howling in the void... Sköll arrives %s." % ("next turn" if left == 1 else "in %d turns" % left))
 		return
 	if not active:
@@ -87,7 +93,7 @@ func take_turn() -> void:
 		target = hunted
 	# The Daughter out in the open: if he can smell her, he goes for her.
 	var daughter: SunDaughter = game.daughter
-	if daughter.is_rogue() and can_see(daughter.pos):
+	if daughter.is_rogue() and (can_see(daughter.pos) or daughter.at_crater): # (the light in the crater: he always knows where she is)
 		hunt_daughter(daughter)
 		return
 	if target == null or not target.is_alive():
@@ -120,6 +126,65 @@ func take_turn() -> void:
 			attack_unit(in_the_way)
 			return
 		pos = best
+
+# The island map, before he first crosses (GDD: "Sköll waits on his own
+# island for the same roots as everyone, his root visibly creeping closer").
+# He appears there on GameSpeed.skoll_howl (everyone can see him and his root:
+# GameState.can_see), and on GameSpeed.skoll_arrival, when his root lands on
+# the middle island, he runs along it and starts to hunt. Which city he hunts
+# first is random, with Sunna's scent (SCENT_WEIGHT) as for a rift. After that
+# he comes and goes through the rifts like on the classic map.
+func island_turn() -> void:
+	var t: int = game.turn
+	var crosses := cross_turn if cross_turn > 0 else GameSpeed.skoll_arrival()
+	if not on_island:
+		on_island = true
+		active = true
+		pos = game.skoll_den
+		target = null
+		game.add_message("Sköll has come out of the void onto his own island, at the top of the world. His root of Yggdrasil creeps toward the middle island: he crosses on turn %d." % crosses)
+		return
+	if t < crosses:
+		var left := crosses - t
+		game.add_message("Sköll's root creeps closer: he crosses %s." % ("next turn" if left == 1 else "in %d turns" % left))
+		return
+	on_island = false
+	pos = game.free_spot_near(game.middle_island) # (beside the crater if Sunna or a unit stands in it)
+	if pos == HexMap.NO_CELL:
+		pos = game.middle_island # (crowded: he stands among them; his next step finds a way)
+	var d: SunDaughter = game.daughter
+	if d.at_crater:
+		target = null # she waits in the crater: he goes for her
+		if cross_turn > 0:
+			game.add_message("Sköll runs along his root onto the middle island again, for %s in the crater (her ward can take %d more %s)." % [SunDaughter.NAME, d.ward, "hit" if d.ward == 1 else "hits"])
+		else:
+			game.spread_ash(pos)
+			game.add_message("Sköll runs along his root onto the middle island! He goes for %s in the crater. Ash spreads where he walks." % SunDaughter.NAME)
+		return
+	target = pick_first_city()
+	if cross_turn > 0:
+		game.add_message("Sköll runs along his root onto the middle island again. %s is gone from the crater: he hunts %s." % [SunDaughter.NAME, target_text()])
+		return
+	game.spread_ash(pos)
+	game.add_message("Sköll runs along his root onto the middle island! He is hunting %s. Ash spreads where he walks." % target_text())
+
+# His first hunt on the island map: a random standing city, Sunna's
+# protector counting SCENT_WEIGHT times (like pick_rift).
+func pick_first_city() -> Faction:
+	var cities: Array[Faction] = []
+	for f in game.factions:
+		if f.is_alive():
+			cities.append(f)
+	if cities.is_empty():
+		return null
+	var d: SunDaughter = game.daughter
+	var hers: Faction = d.holder if d.state == SunDaughter.State.SHELTERED and d.holder != null and d.holder.is_alive() else null
+	if hers == null:
+		return cities.pick_random()
+	var roll := randi_range(1, cities.size() - 1 + SCENT_WEIGHT)
+	if roll <= SCENT_WEIGHT:
+		return hers
+	return cities.filter(func(f): return f != hers).pick_random()
 
 # Sköll doesn't know who shelters the Daughter. He only finds out after
 # the battle, if she turns out to be in the city he attacked.
@@ -161,6 +226,9 @@ func attack_city(f: Faction) -> void:
 # She's out in the open: he sprints toward her (SPRINT hexes a turn), and if
 # he reaches her he swallows her with no battle.
 func hunt_daughter(d: SunDaughter) -> void:
+	if d.at_crater:
+		go_to_crater(d)
+		return
 	for step in SPRINT:
 		if HexMap.is_neighbour(pos, d.pos):
 			pos = d.pos
@@ -208,8 +276,61 @@ func her_city() -> Faction:
 		return d.holder
 	return null
 
+# The island map: Sunna waits in the crater and he always knows where (her
+# light). He lopes SPRINT hexes a turn toward her like toward a city (over
+# any land or water, round cities and Rift Walkers); a unit in his way stops
+# him and he fights it. Reaching her: her ward throws him back (strike_ward),
+# or, once it's broken, he swallows her.
+func go_to_crater(d: SunDaughter) -> void:
+	for step in SPRINT:
+		if HexMap.is_neighbour(pos, d.pos):
+			if d.ward > 0:
+				strike_ward(d)
+			else:
+				pos = d.pos
+				game.add_message("Sköll reached %s in the crater: her ward is broken." % SunDaughter.NAME)
+				swallow_daughter()
+			return
+		var best := HexMap.NO_CELL
+		var best_d := 999
+		var best_free := false
+		for c in HexMap.neighbours(pos):
+			if game.is_city(c) or game.rifts.walker_at(c) != null:
+				continue
+			var dist := HexMap.hex_distance(c, d.pos)
+			var free: bool = game.unit_at(c) == null
+			if dist < best_d or (dist == best_d and free and not best_free):
+				best_d = dist
+				best = c
+				best_free = free
+		if best == HexMap.NO_CELL:
+			return
+		var in_the_way: Unit = game.unit_at(best)
+		if in_the_way:
+			attack_unit(in_the_way)
+			return
+		pos = best
+
+# The island map: he leaps at Sunna in the crater, but her ward of light
+# burns him and throws him back along his root to his own island. He comes
+# again WARD_RECOVER turns later (island_turn). The ward takes
+# SunDaughter.WARD_HITS hits; once broken, the next time he reaches her he
+# swallows her.
+func strike_ward(d: SunDaughter) -> void:
+	d.ward -= 1
+	on_island = true
+	active = true
+	pos = game.skoll_den
+	target = null
+	cross_turn = game.turn + GameSpeed.span(WARD_RECOVER)
+	if d.ward > 0:
+		game.add_message("Sköll leapt at %s, but her ward of light burned him and hurled him back to his island! The ward flickers: it can take %d more %s. He comes again on turn %d." % [SunDaughter.NAME, d.ward, "hit" if d.ward == 1 else "hits", cross_turn])
+	else:
+		game.add_message("Sköll leapt at %s again: her ward of light threw him back once more, and BROKE. When he comes again (turn %d) nothing shields her: win her before he does." % [SunDaughter.NAME, cross_turn])
+
 # Sköll becomes the sun: much stronger, the whole map goes dark, but he can die.
 func swallow_daughter() -> void:
+	game.daughter.at_crater = false
 	game.daughter.state = SunDaughter.State.SWALLOWED
 	game.daughter.holder = null
 	game.daughter.pos = HexMap.NO_CELL
@@ -228,7 +349,7 @@ func attack_unit(u: Unit) -> void:
 	if u.hp <= 0:
 		game.add_message("Sköll attacked %s's unit and destroyed it (dealt %d, took %d)." % [u.faction.name, dealt, taken])
 		var cell := u.pos
-		u.faction.remove_unit(u)
+		game.unit_died(u)
 		pos = cell
 	else:
 		game.add_message("%s's unit held against Sköll: it lost %d HP and wounded him by %d." % [u.faction.name, dealt, taken])
@@ -247,10 +368,10 @@ func attacked_by(u: Unit) -> void:
 		game.add_message("Your attack (%d against %d) wounded Sköll by %d; your unit lost %d HP." % [attack, effective_strength(), dealt, taken])
 		if u.hp <= 0:
 			game.add_message("Your unit died.")
-			u.faction.remove_unit(u)
+			game.unit_died(u)
 	else:
 		game.add_message("Sköll can't be killed while %s is hidden. Your unit died, but its attack of %d wounded him by %d." % [SunDaughter.NAME, attack, dealt])
-		u.faction.remove_unit(u)
+		game.unit_died(u)
 	wound(dealt, u.faction, true)
 
 # Wounds lower his Strength until they heal (WOUND_HEAL a turn). Wounds of half
@@ -289,8 +410,8 @@ func drive_back() -> void:
 	pos = HexMap.NO_CELL
 	wounds = 0
 	returns += 1
-	away_until = game.turn + RETURN_TURNS
-	game.add_message("Sköll slinks back into the void. He will return in %d turns, stronger." % RETURN_TURNS)
+	away_until = game.turn + GameSpeed.span(RETURN_TURNS)
+	game.add_message("Sköll slinks back into the void. He will return in %d turns, stronger." % GameSpeed.span(RETURN_TURNS))
 
 # Come out of a random rift and hunt the city it opened toward. The rifts are
 # permanent, so a faction may park a unit on one: he still comes through it,

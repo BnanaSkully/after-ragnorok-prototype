@@ -2,6 +2,7 @@ extends SceneTree
 const H := preload("res://tests/helpers.gd")
 func _initialize() -> void:
 	await process_frame
+	H.use_env_map()
 	seed(99)
 	var bad := {}
 	var ends := {}
@@ -58,7 +59,7 @@ func _initialize() -> void:
 		for f in s.ais:
 			if not f.is_alive(): stats["ai cities fallen"] += 1
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	print("Daughter chose at the Landing: %s" % holders)
 	print("Endings: %s" % ends)
 	print("Stats over 300 games: %s" % stats)

@@ -23,6 +23,7 @@ func play_turn(s) -> void:
 
 func _initialize() -> void:
 	var m; var s
+	H.use_env_map()
 	# Part 2: full games
 	var n_games: int = H.games(300)
 	var ends := {}; var bad := {}
@@ -31,6 +32,7 @@ func _initialize() -> void:
 		m = load("res://main.tscn").instantiate()
 		root.add_child(m)
 		s = m.state
+		s.start_crossing() # (main only calls it in _ready, a frame later: without it every AI's Favour stayed 0)
 		for step in 4: s.choose(s.Crossing.EVENTS[step]["choices"][(g >> step) & 1]["effects"])
 		s.start_landing()
 		var spots = H.landing_spots(s)
@@ -48,6 +50,7 @@ func _initialize() -> void:
 					for i in opts.size():
 						if s.can_afford(opts[i]["effects"]): pick = i; break
 				s.answer_choice(pick)
+			H.race(s) # (the island map: races for her at the crater; does nothing elsewhere)
 			var allied: bool = s.relations.any(func(r): return r.pact_active())
 			if not allied and s.daughter.shelters_with(s.player):
 				var best = null
@@ -55,7 +58,7 @@ func _initialize() -> void:
 					if r.can_propose() and (best == null or r.accept_chance() > best.accept_chance()): best = r
 				if best != null: best.propose_pact()
 			if s.player.walls < 2 and s.player.industry >= GameState.WALL_COST and s.turn >= 8: s.player_build_walls()
-			elif s.food_change(s.player) > 0: s.player_build_unit()
+			elif s.gold_change(s.player) >= GameState.ARMY_GOLD: s.player_build_unit()
 			for key in GameState.Buildings.LIST: s.player_build_building(key)
 			s.end_turn()
 			if s.turn == 10 and s.daughter.shelters_with(s.player): st["you hold her on turn 10"] += 1
@@ -84,7 +87,7 @@ func _initialize() -> void:
 		st["returns"] += s.skoll.returns; st["ash"] += s.ash.size(); st["game length"] += s.turn
 		st["rose"] += int(s.daughter.is_risen()); st["rose with you"] += int(s.daughter.risen_with(s.player))
 		st["swallowed"] += int(s.daughter.is_swallowed()); st["requests"] += requests; st["factions devoured"] += s.devoured.size()
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	print("Part 2, %d games, per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.2f" % [k, st[k] / n_games]))])
 	print("Endings: %s" % ends)
 	print("Impossible states: %s" % (bad if bad.size() > 0 else "none"))

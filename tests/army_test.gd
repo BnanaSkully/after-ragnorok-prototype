@@ -33,15 +33,20 @@ func strong_turn(s) -> void:
 			if step == HexMap.NO_CELL or not s.player_unit_act(u, step): break
 		H.answer_choices(s)
 	# build, like a player who wants a big army: outposts (plains first: Food),
-	# a Granary, then armies while Food stays positive, then everything else
+	# a Market and a Granary, then armies while Gold stays positive, then everything else
 	for i in 2:
 		var spots = s.outpost_spots(p)
 		if spots.is_empty() or p.industry < GameState.OUTPOST_COST: break
 		spots.sort_custom(func(a, b): return Terrain.OUTPOST_FOOD[s.terrain_at(a)] > Terrain.OUTPOST_FOOD[s.terrain_at(b)])
 		s.player_build_outpost(spots[0])
+	s.player_build_building("market")
 	s.player_build_building("granary")
+	while p.industry >= 20 + GameState.SELL_INDUSTRY and s.can_sell_industry(p): # spare Industry -> Gold
+		var had: int = p.industry
+		s.player_sell_industry()
+		if p.industry == had: break # a pop-up is waiting: can't act yet
 	for i in 4:
-		if s.food_change(p) - GameState.UNIT_FOOD_UPKEEP < 0: break
+		if s.gold_change(p) - GameState.ARMY_GOLD < 0 and p.gold < 10 * GameState.ARMY_GOLD: break # paid by income, or 10 turns banked
 		var before: int = p.units.size()
 		s.player_build_unit()
 		if p.units.size() == before: break
@@ -51,6 +56,7 @@ func strong_turn(s) -> void:
 
 func _initialize() -> void:
 	await process_frame
+	H.use_env_map()
 	seed(20)
 	var n_games: int = H.games(200)
 	st = {"city defence on turn 14": 0.0, "Sköll attacks on your city": 0.0, "Sköll attacks on your armies": 0.0, "your attacks on Sköll": 0.0, "armies": 0.0, "army strength": 0.0, "food": 0.0, "industry": 0.0, "ai armies": 0.0, "Sköll driven back": 0.0, "units lost to Sköll": 0.0}
@@ -98,7 +104,7 @@ func _initialize() -> void:
 		dist[last_armies] = dist.get(last_armies, 0) + 1
 		for f in s.ais: st["ai armies"] += f.units.filter(func(u): return not u.is_scout()).size() / 3.0
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	var keys = dist.keys(); keys.sort()
 	print("Strong player, %d games, at the end of the game (turn 40 or when it ended), per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.1f" % [k, st[k] / n_games]))])
 	print("If Sköll came on turn 19 (%d games): his odds against your city %d%%; your armies, each attacking once, drive him off %d%%" % [threat["games"], roundi(100 * threat["his odds against your city"] / threat["games"]), roundi(100 * threat["your armies drive him off"] / threat["games"])])

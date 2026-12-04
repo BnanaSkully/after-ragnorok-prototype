@@ -32,7 +32,25 @@ const MAX_SCOUTS := 2 # scouts each faction may have at once
 const QUEUE_MAX := 5 # items a city's production queue can hold
 const CITY_FOOD := 2 # Food a city produces each turn
 const CITY_INDUSTRY := 2 # Industry a city produces each turn
-const UNIT_FOOD_UPKEEP := 1 # Food each army unit eats each turn (scouts eat nothing)
+# Gold (GDD, 24 Nov: "armies cost Gold, Food only grows cities"). Each city
+# makes CITY_GOLD a turn, +1 for every POP_PER_GOLD population; a Market adds
+# more. Every army costs ARMY_GOLD a turn and every scout SCOUT_GOLD. Out of
+# Gold: the unit farthest from the city deserts (an army first).
+const START_GOLD := 10 # Gold everyone has at the Landing
+const CITY_GOLD := 2
+const POP_PER_GOLD := 2
+const ARMY_GOLD := 2
+const SCOUT_GOLD := 1
+# Buying with Gold (GDD: "Gold buys things instantly"; standard 4X, Civ-style
+# buying at a premium). Finish now can be paid in Gold, BUY_GOLD_PER_INDUSTRY
+# for each Industry the item still needs. A Market also sells spare Industry:
+# SELL_INDUSTRY Industry for SELL_GOLD Gold, as often as you like. The rates
+# lose value both ways, so selling and buying back is never a profit.
+const BUY_GOLD_PER_INDUSTRY := 2
+const SELL_INDUSTRY := 5
+const SELL_GOLD := 2
+const AI_KEEP_INDUSTRY := 20 # an AI with a Market sells Industry above this...
+const AI_KEEP_GOLD_TURNS := 3 # ...and buys with Gold only if it keeps this many turns of upkeep
 # Combat between units (standard 4X): both sides take damage. The damage
 # shared out is COMBAT_DAMAGE split by Strength (each side's share = the
 # other side's Strength / both together), then varied by up to DAMAGE_SPREAD.
@@ -45,11 +63,9 @@ const AI_REST_HP := 4 # an AI unit this hurt stays put to heal instead of attack
 # Army limits (standard 4X; Nathan's playtest: 17 units, Strength 100 by turn
 # 20 made Sköll and diplomacy meaningless). Scouts don't count.
 #  - Supply: at most SUPPLY_BASE + population armies (+2 with a Barracks)
-#  - Rising Industry upkeep: the first FREE_ARMIES armies cost nothing; after
-#    that each pair costs 1 more per army than the pair before (armies 3-4: 1
-#    each, 5-6: 2 each, 7-8: 3 each...). Can't pay: the farthest army disbands.
+#  - Gold upkeep: every army costs ARMY_GOLD a turn (see Gold above). This
+#    replaced the old rising Industry upkeep and the Food armies ate.
 const SUPPLY_BASE := 2
-const FREE_ARMIES := 2
 # Outposts (standard 4X): a small settlement that claims the hexes around it.
 const OUTPOST_COST := 6 # Industry
 const OUTPOST_RANGE := 5 # an outpost must be within this many hexes of your city...
@@ -74,10 +90,12 @@ const CITY_MAX_HP := 20
 const CITY_HEAL := 3
 const AI_MARCH_ARMIES := 2 # an AI at war sends spare armies at enemy cities once it has this many
 const GROWTH_BASE := 10 # Food stored to grow from population 1 to 2...
-const GROWTH_STEP := 5 # ...and each later growth costs this much more
-# Population (city size): every point above 1 adds +1 Food, +1 Industry and
-# +1 city defence a turn (bigger cities hold out better: the usual 4X rule).
-const POP_DEFENCE := 1
+const GROWTH_STEP := 10 # ...and each later growth costs this much more
+# Population (city size): every point above 1 adds +1 Food and +1 Industry a
+# turn, and every POP_PER_DEFENCE points above 1 add +1 city defence (bigger
+# cities hold out better: the usual 4X rule). Was +1 defence for every point;
+# cut to a third in the Gold tuning (3 Dec): Gold let cities grow much bigger.
+const POP_PER_DEFENCE := 3
 const WALL_COST := 10 # Industry per wall level
 const WALL_DEFENCE := 4 # city defence each wall level adds
 const MAX_WALLS := 2
@@ -125,7 +143,7 @@ var ruins: Array[Dictionary] = []
 var pending_choices: Array[Dictionary] = []
 var next_event_turn := 0 # when the next small event happens
 var event_deck: Array = [] # small events not yet seen this game, shuffled
-var next_request_turn := SunDaughter.REQUEST_FROM # when Sunna next asks something of you (while you shelter her)
+var next_request_turn: int = SunDaughter.REQUEST_FROM # when Sunna next asks something of you (while you shelter her)
 # Wars between AI factions: "Celtic|Greek" -> the turn it started. Every pair
 # starts at peace. (The player's wars are in each Diplomacy, GameState.relations.)
 var ai_war_since := {}
@@ -133,8 +151,30 @@ var ai_truce_until := {} # "Celtic|Greek" -> no new war between them before this
 var terrain := {} # hex -> Terrain.Type, a new map every game (made in _init)
 var ash := {} # hexes turned to ash by Sköll (hex -> true): dead land, see "Ash"
 
-func _init() -> void:
-	terrain = Terrain.generate(ais.map(func(f): return f.city_pos))
+var speed := GameSpeed.Speed.SHORT # how long this game lasts (game_speed.gd)
+# The map: CLASSIC is the old 15 x 11 continent every test was tuned on;
+# ISLANDS is the GDD's map (each people on its own island, joined by root
+# bridges, Sköll's island at the edge; island_map.gd).
+enum MapType { CLASSIC, ISLANDS }
+var map_type := MapType.CLASSIC
+# What the next game main.gd starts will be (Settings sets these; tests can too,
+# e.g. H.use_env_map()). They outlive a game, so "New game" keeps the choice.
+static var next_speed := GameSpeed.Speed.SHORT
+static var next_map := MapType.CLASSIC
+
+# A new game. Tests make GameState.new() (the Short game on the classic map they
+# were tuned for); main.gd passes the speed and map chosen in Settings.
+func _init(game_speed := GameSpeed.Speed.SHORT, map_kind := MapType.CLASSIC) -> void:
+	speed = game_speed
+	map_type = map_kind
+	GameSpeed.current = game_speed # (one game at a time: every rule reads it)
+	GameSpeed.islands = map_kind == MapType.ISLANDS
+	next_request_turn = GameSpeed.at(SunDaughter.REQUEST_FROM)
+	if map_kind == MapType.ISLANDS:
+		make_islands()
+	else:
+		HexMap.set_size(15, 11)
+		terrain = Terrain.generate(ais.map(func(f): return f.city_pos))
 	skoll = Skoll.new(self)
 	rifts = Rifts.new(self)
 	player.is_player = true
@@ -172,7 +212,10 @@ func crossing_finished() -> bool:
 # The player has no city or unit yet and must pick a hex to settle.
 func start_landing() -> void:
 	phase = Phase.LANDING
-	daughter.choose_protector(factions)
+	if map_type == MapType.ISLANDS:
+		daughter.in_sky = true # she isn't on the ark: she falls later, as the meteor (meteor_falls)
+	else:
+		daughter.choose_protector(factions)
 	player.city_pos = NO_CELL
 	player.units.clear()
 	messages = ["Choose where to land: click a hex to found your city."]
@@ -180,6 +223,8 @@ func start_landing() -> void:
 func can_land_at(cell: Vector2i) -> bool:
 	if not HexMap.in_bounds(cell) or not passable(cell):
 		return false
+	if map_type == MapType.ISLANDS and (island_of.get(cell, -1) != player_island or terrain_at(cell) == Terrain.Type.ROOT):
+		return false # each people lands on its own island (Landfall)
 	for f in ais:
 		if HexMap.hex_distance(cell, f.city_pos) < MIN_LANDING_DISTANCE:
 			return false
@@ -193,16 +238,20 @@ func try_land(cell: Vector2i) -> bool:
 	player.add_unit(cell) # your first army unit starts standing on the new city...
 	player.add_unit(free_spot_near(cell), Unit.Kind.SCOUT) # ...and a scout next to it
 	# Everyone unloads the ark: enough Industry to build one thing on turn 1.
-	player.industry += LANDING_INDUSTRY
+	player.industry += GameSpeed.cost(LANDING_INDUSTRY)
+	player.gold = START_GOLD
 	for f in ais:
-		f.industry = Crossing.START_INDUSTRY + LANDING_INDUSTRY
+		f.industry = Crossing.START_INDUSTRY + GameSpeed.cost(LANDING_INDUSTRY)
+		f.gold = START_GOLD
 	phase = Phase.PLAYING
 	ruins = Discoveries.place_ruins(self)
 	event_deck = TurnEvents.EVENTS.duplicate()
 	event_deck.shuffle()
-	next_event_turn = 1 + randi_range(TurnEvents.MIN_GAP, TurnEvents.MAX_GAP)
+	next_event_turn = 1 + randi_range(GameSpeed.span(TurnEvents.MIN_GAP), GameSpeed.span(TurnEvents.MAX_GAP))
 	messages = ["Your people have landed. Send your scout (2 moves) into the dark, and choose what to build."]
 	update_sight()
+	if daughter.not_fallen():
+		return true # (nobody knows of Sunna yet: she falls as the meteor)
 	var parts: Array[String] = ["you %d" % player.favour]
 	for f in ais:
 		parts.append("%s %d" % [f.name, f.favour])
@@ -228,7 +277,10 @@ func end_turn() -> void:
 	for f in ais:
 		ai_take_turn(f)
 	turn += 1
-	if turn == Rifts.RIFT_TURN:
+	grow_roots() # (the island map: roots of Yggdrasil reach out over the water)
+	if daughter.not_fallen() and turn >= GameSpeed.meteor_turn():
+		meteor_falls() # (the island map: Sunna falls into the crater)
+	if turn == GameSpeed.at(Rifts.RIFT_TURN):
 		rifts.place() # hidden until Sköll comes through one
 	skoll.take_turn()
 	if game_over: # Sköll may have destroyed the player's city or found the Daughter
@@ -245,9 +297,11 @@ func end_turn() -> void:
 		var stored := f.industry
 		f.industry += industry_change(f)
 		pay_tribute(f)
-		if f.industry < 0:
-			disband_for_upkeep(f)
-		work_queue(f, f.industry - stored) # this turn's Industry goes into the queue, if any
+		f.industry = maxi(0, f.industry)
+		work_queue(f, f.industry - stored)
+		f.gold += gold_change(f)
+		if f.gold < 0:
+			desert_for_gold(f) # this turn's Industry goes into the queue, if any
 		var starved := f.food < 0
 		if starved:
 			starve(f)
@@ -270,7 +324,7 @@ func end_turn() -> void:
 	for r in relations:
 		r.new_turn()
 	diplomacy_action_used = false
-	if not game_over and turn < END_TURN:
+	if not game_over and turn < GameSpeed.at(END_TURN):
 		# at most one AI faction makes an offer each turn (the view shows a pop-up)
 		var order := relations.duplicate()
 		order.shuffle()
@@ -286,7 +340,7 @@ func end_turn() -> void:
 	maybe_rise()
 	eject_trespassers()
 	update_sight()
-	if turn >= END_TURN and not game_over:
+	if turn >= GameSpeed.at(END_TURN) and not game_over:
 		final_ending()
 
 func end_game(title: String, detail: String) -> void:
@@ -358,6 +412,116 @@ func wolf_slain(f: Faction) -> void:
 	else:
 		end_game("The %s slew the wolf" % f.name, "Sköll is dead, but the glory is theirs.")
 
+# --- Islands -------------------------------------------------------------------
+# The island map (island_map.gd): each people on its own island, joined by root
+# bridges; a middle island the roots reach later; Sköll's island at the top edge.
+var island_of := {} # land hex -> island number (IslandMap: 0-3 peoples, MIDDLE, SKOLL)
+var player_island := -1 # the island the player lands on
+var middle_island := NO_CELL # the middle island's centre (the crater of GDD step 3)
+var skoll_den := NO_CELL # where Sköll waits on his island
+var middle_roots: Array = [] # for each people's island, the root hexes still growing toward the middle
+var skoll_root: Array[Vector2i] = [] # his root, from his island toward the middle
+
+func make_islands() -> void:
+	HexMap.set_size(IslandMap.COLS, IslandMap.ROWS)
+	var map := IslandMap.generate()
+	terrain = map["terrain"]
+	island_of = map["island_of"]
+	middle_island = map["middle"]
+	skoll_den = map["den"]
+	middle_roots = map["middle_roots"]
+	skoll_root.assign(map["skoll_root"])
+	var slots := [0, 1, 2, 3]
+	slots.shuffle() # who lands where is random; the player gets the island left over
+	var cities: Array = map["cities"]
+	for i in ais.size():
+		ais[i].city_pos = cities[slots[i]]
+	player_island = slots[3]
+	for c in island_of:
+		if island_of[c] == IslandMap.SKOLL:
+			ash[c] = true # his island is dead land: nobody's, no ruins, no outposts
+
+# The roots grow each turn (from GameSpeed.skoll_howl, when he appears): the
+# peoples' roots reach the middle island on GameSpeed.roots_reach_centre, his
+# own root a turn or two later (GameSpeed.skoll_arrival), when he crosses.
+func grow_roots() -> void:
+	if map_type != MapType.ISLANDS:
+		return
+	var start := GameSpeed.skoll_howl()
+	var lines: Array = middle_roots.duplicate()
+	var dones: Array = []
+	for r in middle_roots:
+		dones.append(GameSpeed.roots_reach_centre())
+	lines.append(skoll_root)
+	dones.append(GameSpeed.skoll_arrival())
+	var reached_middle := false
+	for i in lines.size():
+		var path: Array = lines[i]
+		var was := IslandMap.grown(path.size(), turn - 1, start, dones[i])
+		var now := IslandMap.grown(path.size(), turn, start, dones[i])
+		for k in range(was, now):
+			terrain[path[k]] = Terrain.Type.ROOT
+		if i < middle_roots.size() and now == path.size() and was < path.size():
+			reached_middle = true
+	if reached_middle and turn == GameSpeed.roots_reach_centre():
+		add_message("The roots of Yggdrasil have reached the middle island. Every people can walk there now: there are ruins on it.")
+
+# --- The meteor and the crater (GDD build step 3, the island map only) ---------
+# On GameSpeed.meteor_turn Sunna falls from a branch of Yggdrasil onto the
+# middle island. Everyone sees it: every people's map shows the crater and the
+# land around it. She waits in the crater (SunDaughter.at_crater), belonging to
+# nobody, until a unit persuades her once the roots arrive (try_persuade); her
+# ward of light holds Sköll off twice (Skoll.strike_ward). The land within
+# CRATER_RADIUS of the crater comes alive: it never turns to ash, any people
+# may found an outpost on it however far from its city (can_place_outpost),
+# and an outpost there makes CRATER_FOOD more Food: a prize to race for.
+const CRATER_RADIUS := 2
+const CRATER_FOOD := 2
+var crater := NO_CELL # where Sunna fell (NO_CELL until the meteor)
+
+func meteor_falls() -> void:
+	crater = middle_island
+	daughter.fall(crater)
+	for c in crater_land():
+		ash.erase(c)
+	for f in factions:
+		reveal_area(f, crater, CRATER_RADIUS)
+	add_message("A burning star falls onto the middle island. In its crater stands %s, a new sun, and every people calls her its own." % SunDaughter.NAME)
+	add_message("A ward of light shields her. The roots reach her on turn %d: move a unit beside her, then onto her. Sköll will come too." % GameSpeed.roots_reach_centre())
+
+# The living land around the crater (empty before the meteor).
+func crater_land() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if crater == NO_CELL:
+		return cells
+	for c in island_of:
+		if island_of[c] == IslandMap.MIDDLE and HexMap.hex_distance(c, crater) <= CRATER_RADIUS:
+			cells.append(c)
+	return cells
+
+func is_crater_land(c: Vector2i) -> bool:
+	return crater != NO_CELL and island_of.get(c, -1) == IslandMap.MIDDLE and HexMap.hex_distance(c, crater) <= CRATER_RADIUS
+
+# Where faction f's units wait for the root to the middle island to land: a
+# hex of its own island beside the first hex of that root (NO_CELL if none).
+func root_foot(f: Faction) -> Vector2i:
+	var isl: int = island_of.get(f.city_pos, -1)
+	if isl < 0 or isl >= middle_roots.size() or middle_roots[isl].is_empty():
+		return NO_CELL
+	for n in HexMap.neighbours(middle_roots[isl][0]):
+		if island_of.get(n, -1) == isl and passable(n):
+			return n
+	return NO_CELL
+
+# Is this hex part of a root still growing (not walkable yet)?
+func root_growing(c: Vector2i) -> bool:
+	if terrain_at(c) != Terrain.Type.WATER:
+		return false
+	for path in middle_roots + [skoll_root]:
+		if c in path:
+			return true
+	return false
+
 # --- Ash ----------------------------------------------------------------------
 # Each time Sköll comes through a rift, ASH_PER_CYCLE hexes turn to ash,
 # spreading in from the map's edges, from ash already there, and around the
@@ -372,9 +536,13 @@ func spread_ash(origin: Vector2i) -> void:
 	for row in HexMap.ROWS:
 		for col in HexMap.COLS:
 			var c := Vector2i(col, row)
-			if is_ash(c) or not passable(c) or next_to_a_city(c):
+			if is_ash(c) or not passable(c) or next_to_a_city(c) or is_crater_land(c):
 				continue
 			var edge := col == 0 or row == 0 or col == HexMap.COLS - 1 or row == HexMap.ROWS - 1
+			if map_type == MapType.ISLANDS:
+				if terrain_at(c) == Terrain.Type.ROOT:
+					continue # the roots never die
+				edge = HexMap.neighbours(c).any(func(n): return terrain_at(n) == Terrain.Type.WATER) # the sea eats the coasts
 			var near := HexMap.hex_distance(c, origin) <= 1 or HexMap.neighbours(c).any(func(n): return is_ash(n))
 			if edge or near:
 				options.append(c)
@@ -428,7 +596,7 @@ func check_daughter_leaving() -> void:
 # Every people believes she is its own lost sun: every CLAIM_GAP turns, while
 # you shelter her, each AI's Trust toward you falls (at most CLAIM_TRUST_MAX).
 func rival_claims() -> void:
-	if turn % SunDaughter.CLAIM_GAP != 0 or not daughter.shelters_with(player):
+	if turn % GameSpeed.span(SunDaughter.CLAIM_GAP) != 0 or not daughter.shelters_with(player):
 		return
 	var who: Array[String] = []
 	for r in relations:
@@ -441,8 +609,8 @@ func rival_claims() -> void:
 
 # In the open she moves one hex away from Sköll each turn.
 func daughter_flee() -> void:
-	if not daughter.is_rogue() or not skoll.active:
-		return
+	if not daughter.is_rogue() or not skoll.active or daughter.at_crater:
+		return # (in the crater she stands in her ward of light)
 	var best := NO_CELL
 	var best_d := HexMap.hex_distance(daughter.pos, skoll.pos)
 	for c in HexMap.neighbours(daughter.pos):
@@ -460,10 +628,21 @@ func try_persuade(u: Unit) -> void:
 	var f := u.faction
 	var chance := daughter.persuade_chance(f)
 	var who := "You" if f == player else f.name
+	if daughter.at_crater:
+		# At the crater she hears each people once a turn, however many of its units stand there.
+		if daughter.heard.get(f.name, 0) == turn:
+			if f == player:
+				add_message("%s has already heard your people this turn. Try again next turn." % SunDaughter.NAME)
+			return
+		daughter.heard[f.name] = turn
 	if randf() < chance:
+		var from_crater := daughter.at_crater
 		daughter.join(f)
 		var where := "your city" if f == player else "%s's city" % f.name
-		add_message("%s persuaded %s (%s). She shelters in %s." % [who, SunDaughter.NAME, odds_text(chance), where])
+		if from_crater:
+			add_message("%s won %s's trust at the crater (%s)! She leaves her ward of light and goes to shelter in %s." % [who, SunDaughter.NAME, odds_text(chance), where])
+		else:
+			add_message("%s persuaded %s (%s). She shelters in %s." % [who, SunDaughter.NAME, odds_text(chance), where])
 	else:
 		add_message("%s tried to persuade %s, but she refused (%s)." % [who, SunDaughter.NAME, odds_text(chance)])
 
@@ -472,13 +651,14 @@ func judge_readiness() -> void:
 	var holder := daughter.holder
 	if holder == null or not holder.is_alive():
 		return
-	if turn == Skoll.WARNING_TURN and holder == player:
-		add_message("%s is afraid. When Sköll comes (turn %d) she wants city defence %d+ and army Strength %d+." % [SunDaughter.NAME.capitalize(), Skoll.ARRIVAL_TURN, SunDaughter.READY_DEFENCE, SunDaughter.READY_ARMY])
-	if turn == Skoll.ARRIVAL_TURN:
+	if turn == GameSpeed.skoll_howl() and holder == player:
+		add_message("%s is afraid. When Sköll comes (turn %d) she wants city defence %d+ and army Strength %d+." % [SunDaughter.NAME.capitalize(), GameSpeed.skoll_arrival(), SunDaughter.READY_DEFENCE, SunDaughter.READY_ARMY])
+	if turn == GameSpeed.skoll_arrival():
 		add_message(daughter.judge_readiness(city_defence(holder), army_power(holder)))
 
 # --- Food -------------------------------------------------------------------
-# Food made by the city (and the Daughter's bonus) minus what the army eats.
+# Food made by the city (and the Daughter's bonus). It only grows the city:
+# armies are paid in Gold (see Gold below).
 func food_change(f: Faction) -> int:
 	return sum_parts(food_parts(f))
 
@@ -496,20 +676,18 @@ func food_parts(f: Faction) -> Array:
 		outposts += Terrain.OUTPOST_FOOD[terrain_at(o)] # an outpost's income depends on its land
 	if outposts != 0:
 		parts.append(["outposts", outposts])
+	var on_crater := f.outposts.filter(func(o): return is_crater_land(o)).size()
+	if on_crater > 0:
+		parts.append(["crater land", on_crater * CRATER_FOOD])
 	if f.buildings.has("granary"):
 		parts.append(["Granary", Buildings.GRANARY_FOOD])
 	if daughter.shelters_with(f):
 		parts.append([SunDaughter.NAME, SunDaughter.FOOD])
 	elif daughter.risen_with(f):
 		parts.append(["%s risen" % SunDaughter.NAME, SunDaughter.RISEN_FOOD])
-	var eaten := 0
-	for u in f.units:
-		eaten += u.upkeep(UNIT_FOOD_UPKEEP)
-	if eaten != 0:
-		parts.append(["armies eat", -eaten])
 	var walkers := rifts.walkers_on_land(f)
 	if walkers > 0:
-		parts.append(["Rift Walkers on your land" if f == player else "Rift Walkers on its land", -walkers * Rifts.WALKER_FOOD])
+		parts.append(["Broods and hordes on your land" if f == player else "Broods and hordes on its land", -walkers * Rifts.WALKER_FOOD])
 	return parts
 
 # --- Army limits ---------------------------------------------------------------
@@ -519,33 +697,47 @@ func army_count(f: Faction) -> int:
 func supply_cap(f: Faction) -> int:
 	return SUPPLY_BASE + f.population + (Buildings.BARRACKS_SUPPLY if f.buildings.has("barracks") else 0)
 
-# Industry a turn to keep n armies (see FREE_ARMIES).
-func army_upkeep_for(n: int) -> int:
+# --- Gold ----------------------------------------------------------------------
+# Gold a turn: the city's income minus what the armies and scouts cost.
+func gold_change(f: Faction) -> int:
+	return sum_parts(gold_parts(f))
+
+# Where a faction's Gold comes from and goes, as [what, amount] pairs (like food_parts).
+func gold_parts(f: Faction) -> Array:
+	var parts := [["city", CITY_GOLD]]
+	@warning_ignore("integer_division") # +1 for every full POP_PER_GOLD population
+	var from_pop := f.population / POP_PER_GOLD
+	if from_pop > 0:
+		parts.append(["population %d" % f.population, from_pop])
+	if f.buildings.has("market"):
+		parts.append(["Market", Buildings.MARKET_GOLD])
+	if army_upkeep(f) > 0:
+		parts.append(["army upkeep", -army_upkeep(f)])
+	return parts
+
+# Gold a turn the faction's armies and scouts cost.
+func army_upkeep(f: Faction) -> int:
 	var total := 0
-	for k in range(FREE_ARMIES, n):
-		@warning_ignore("integer_division") # pairs: armies 3-4 cost 1, 5-6 cost 2...
-		total += (k - FREE_ARMIES) / 2 + 1
+	for u in f.units:
+		total += u.upkeep(ARMY_GOLD, SCOUT_GOLD)
 	return total
 
-func army_upkeep(f: Faction) -> int:
-	return army_upkeep_for(army_count(f))
-
-# What one more army would add to the Industry upkeep.
-func next_army_upkeep(f: Faction) -> int:
-	return army_upkeep_for(army_count(f) + 1) - army_upkeep(f)
-
-# Industry ran out paying upkeep: the army farthest from the city disbands.
-func disband_for_upkeep(f: Faction) -> void:
-	f.industry = 0
+# Gold ran out: stores stay at 0 and the unit farthest from the city deserts
+# (an army first, so a scout only goes when no army is left to send away).
+func desert_for_gold(f: Faction) -> void:
+	f.gold = 0
 	var farthest: Unit = null
 	for u in f.units:
-		if not u.is_scout() and (farthest == null or HexMap.hex_distance(u.pos, f.city_pos) > HexMap.hex_distance(farthest.pos, f.city_pos)):
+		if farthest == null or (farthest.is_scout() and not u.is_scout()) \
+				or (u.is_scout() == farthest.is_scout() and HexMap.hex_distance(u.pos, f.city_pos) > HexMap.hex_distance(farthest.pos, f.city_pos)):
 			farthest = u
 	if farthest == null:
 		return
 	f.remove_unit(farthest)
 	if f == player:
-		add_message("You couldn't pay your armies' upkeep: a unit disbanded. (Armies cost more Industry the more you have.)")
+		add_message("You ran out of Gold to pay your troops: a unit deserted. (Each army costs %d Gold a turn, each scout %d.)" % [ARMY_GOLD, SCOUT_GOLD])
+	else:
+		add_message("%s ran out of Gold: one of its units deserted." % f.name)
 
 func industry_parts(f: Faction) -> Array:
 	var parts := [["city", CITY_INDUSTRY]]
@@ -562,8 +754,6 @@ func industry_parts(f: Faction) -> Array:
 		parts.append([SunDaughter.NAME, SunDaughter.INDUSTRY])
 	elif daughter.risen_with(f):
 		parts.append(["%s risen" % SunDaughter.NAME, SunDaughter.RISEN_INDUSTRY])
-	if army_upkeep(f) > 0:
-		parts.append(["army upkeep", -army_upkeep(f)])
 	return parts
 
 func sum_parts(parts: Array) -> int:
@@ -575,7 +765,7 @@ func sum_parts(parts: Array) -> int:
 # City growth (the usual 4X rule): when stored Food reaches the growth cost and
 # the city isn't losing Food, the city grows by 1 and the cost is used up.
 func growth_cost(f: Faction) -> int:
-	return GROWTH_BASE + (f.population - 1) * GROWTH_STEP
+	return GameSpeed.cost(GROWTH_BASE) + (f.population - 1) * GameSpeed.cost(GROWTH_STEP)
 
 func grow(f: Faction) -> void:
 	if f.food < growth_cost(f) or food_change(f) < 0:
@@ -583,25 +773,14 @@ func grow(f: Faction) -> void:
 	f.food -= growth_cost(f)
 	f.population += 1
 	if f == player:
-		add_message("Your city grew to population %d: +1 Food, +1 Industry and +%d city defence." % [f.population, POP_DEFENCE])
+		add_message("Your city grew to population %d: +1 Food and +1 Industry a turn, city defence from population now +%d (+1 for every %d population above 1)." % [f.population, pop_defence(f), POP_PER_DEFENCE])
 
-# Not enough Food: stores stay at 0 and one army unit deserts (the one farthest
-# from the city, so the garrison stays; scouts eat nothing so they stay).
+# Not enough Food (Rift Walkers, events): stores stay at 0 and the city can't
+# grow. Armies no longer eat, so nobody deserts over Food (Gold pays them).
 func starve(f: Faction) -> void:
 	f.food = 0
-	var farthest: Unit = null
-	for u in f.units:
-		if u.is_scout():
-			continue
-		if farthest == null or HexMap.hex_distance(u.pos, f.city_pos) > HexMap.hex_distance(farthest.pos, f.city_pos):
-			farthest = u
-	if farthest == null:
-		return
-	f.remove_unit(farthest)
 	if f == player:
-		add_message("Your people are starving: a unit deserted. (Each unit eats %d Food a turn.)" % UNIT_FOOD_UPKEEP)
-	else:
-		add_message("%s is starving: one of its units deserted." % f.name)
+		add_message("Your people are going hungry: Food is at 0 and your city can't grow.")
 
 # --- The AI factions ----------------------------------------------------------
 # Placeholder AI, for each of a faction's units: attack an enemy unit next door
@@ -641,6 +820,8 @@ func ai_take_turn(f: Faction) -> void:
 				try_persuade(u)
 				continue
 			var toward := step_toward(u.pos, daughter.pos, f)
+			if toward == NO_CELL and daughter.at_crater and turn < GameSpeed.roots_reach_centre() and u.pos != root_foot(f) and root_foot(f) != NO_CELL:
+				toward = step_toward(u.pos, root_foot(f), f) # the root hasn't landed yet: wait at its foot
 			if toward != NO_CELL:
 				enter_hex(u, toward)
 				continue
@@ -681,10 +862,31 @@ func ai_take_turn(f: Faction) -> void:
 			enter_hex(u, options.pick_random())
 
 # An AI scout: heads for the nearest ruins it has seen, otherwise for the
-# nearest hex it hasn't explored yet; it never attacks.
+# nearest hex it hasn't explored yet; it never attacks. While Sunna waits in
+# the crater (the island map) it is its people's envoy: it waits at the foot
+# of the root to the middle island, then goes to her and tries to win her.
 func ai_scout(u: Unit) -> void:
 	var f := u.faction
 	while u.moves > 0:
+		if daughter.at_crater:
+			if HexMap.is_neighbour(u.pos, daughter.pos):
+				try_persuade(u)
+				u.moves = 0
+				return
+			var to_her := step_toward(u.pos, daughter.pos, f)
+			if to_her == NO_CELL:
+				var foot := root_foot(f)
+				if foot == u.pos or turn >= GameSpeed.roots_reach_centre():
+					return # waiting for the root to land (or for the way along it to clear)
+				if foot != NO_CELL:
+					to_her = step_toward(u.pos, foot, f)
+			if to_her != NO_CELL:
+				if not can_afford_move(u, to_her):
+					return
+				enter_hex(u, to_her)
+				spend_move(u, to_her)
+				update_sight_for(f)
+				continue
 		var goal := NO_CELL
 		var best_d := 999
 		for r in ruins:
@@ -711,7 +913,11 @@ func ai_scout(u: Unit) -> void:
 		update_sight_for(f)
 
 # The closest hex this faction has never seen (NO_CELL if it has seen everything).
+# On the island map: the nearest hex it can actually walk to that borders the
+# unknown (most unseen hexes there are sea, and a scout can't swim).
 func nearest_unexplored(f: Faction, from: Vector2i) -> Vector2i:
+	if map_type == MapType.ISLANDS:
+		return nearest_frontier(f, from)
 	var best := NO_CELL
 	var best_d := 999
 	for row in HexMap.ROWS:
@@ -724,6 +930,20 @@ func nearest_unexplored(f: Faction, from: Vector2i) -> Vector2i:
 				best_d = d
 				best = c
 	return best
+
+func nearest_frontier(f: Faction, from: Vector2i) -> Vector2i:
+	var seen := {from: true}
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		if c != from and HexMap.neighbours(c).any(func(n): return not f.explored.has(n) and terrain_at(n) != Terrain.Type.WATER):
+			return c
+		for n in HexMap.neighbours(c):
+			if seen.has(n) or not f.explored.has(n) or is_blocked(n) or is_city(n) or not may_enter(f, n):
+				continue
+			seen[n] = true
+			queue.append(n)
+	return NO_CELL
 
 # The first step on the shortest way from "from" to "goal" around mountains,
 # water, units and cities (the goal itself may be occupied: you step next to
@@ -760,29 +980,52 @@ func step_toward(from: Vector2i, goal: Vector2i, f: Faction = null) -> Vector2i:
 	return step
 
 # Once the howling starts it builds walls first; otherwise a unit,
-# but only if it can still feed its army afterwards.
+# but only if it can still pay its armies' Gold afterwards.
 func ai_build(f: Faction) -> void:
 	if not f.is_alive():
 		return
-	if turn >= Skoll.WARNING_TURN and f.walls < MAX_WALLS:
-		build_walls(f)
+	ai_sell_industry(f)
+	if crater != NO_CELL and f.outposts.size() < MAX_OUTPOSTS and f.industry >= GameSpeed.cost(OUTPOST_COST):
+		var crater_spots := outpost_spots(f).filter(func(c): return is_crater_land(c))
+		if not crater_spots.is_empty():
+			build_outpost(f, crater_spots.pick_random()) # the living land round the crater: worth claiming
+			return
+	if turn >= GameSpeed.skoll_howl() and f.walls < MAX_WALLS:
+		if not build_walls(f) and skoll.active and skoll.target == f:
+			ai_buy_with_gold(f, GameSpeed.cost(WALL_COST)) # Sköll is coming for it: Gold makes up what Industry lacks
+			build_walls(f)
 		return # saving up for walls
-	if turn < Skoll.WARNING_TURN and f.outposts.size() < AI_MAX_OUTPOSTS and f.industry >= OUTPOST_COST:
+	if turn < GameSpeed.skoll_howl() and f.outposts.size() < AI_MAX_OUTPOSTS and f.industry >= GameSpeed.cost(OUTPOST_COST):
 		var spots := outpost_spots(f)
 		if not spots.is_empty():
 			build_outpost(f, spots.pick_random())
 			return
-	if f.scout_count() == 0 and turn < Skoll.WARNING_TURN and f.industry >= SCOUT_COST:
+	if f.scout_count() == 0 and turn < GameSpeed.skoll_howl() and f.industry >= GameSpeed.cost(SCOUT_COST):
 		build_scout(f)
 		return
-	if f.industry >= UNIT_COST and food_change(f) - UNIT_FOOD_UPKEEP >= 0 and industry_change(f) - next_army_upkeep(f) >= 1:
+	if f.industry >= GameSpeed.cost(UNIT_COST) and gold_change(f) - ARMY_GOLD >= 0:
 		if build_unit(f):
 			return
-	# It can't feed more armies: spare Industry goes into a city building.
+	# It can't pay for more armies: spare Industry goes into a city building.
 	for key in Buildings.LIST:
 		if not f.buildings.has(key) and f.industry >= Buildings.cost(key):
 			build_building(f, key)
 			return
+
+# An AI with a Market turns Industry it has no use for into Gold.
+func ai_sell_industry(f: Faction) -> void:
+	while f.industry >= AI_KEEP_INDUSTRY + SELL_INDUSTRY and sell_industry(f):
+		pass
+
+# An AI tops up its Industry to cost with Gold, if it can spare the Gold.
+func ai_buy_with_gold(f: Faction, cost: int) -> void:
+	var short := cost - f.industry
+	if short <= 0:
+		return
+	var price := short * BUY_GOLD_PER_INDUSTRY
+	if f.gold - price >= army_upkeep(f) * AI_KEEP_GOLD_TURNS:
+		f.gold -= price
+		f.industry += short
 
 # --- Trading the Sun's Daughter ---------------------------------------------------
 # What she's worth to faction f, as a price in Industry (-10 to 10): positive,
@@ -793,7 +1036,7 @@ func daughter_value(f: Faction) -> int:
 		value -= SunDaughter.FEAR_LOOSE
 		if skoll.target == f:
 			value -= SunDaughter.FEAR_HUNTED
-	elif turn >= Skoll.WARNING_TURN:
+	elif turn >= GameSpeed.skoll_howl():
 		value -= SunDaughter.FEAR_HOWLING
 	var giver: Faction = daughter.holder if daughter.holder != null else player
 	var stronger := army_power(f) - army_power(giver)
@@ -805,12 +1048,12 @@ func daughter_value(f: Faction) -> int:
 # An AI sheltering her wants her gone (from TRADE_TURN) if she's worth less than
 # nothing to it, or if Sköll is hunting its city.
 func ai_wants_rid_of_daughter(f: Faction) -> bool:
-	if not daughter.shelters_with(f) or turn < SunDaughter.TRADE_TURN:
+	if not daughter.shelters_with(f) or turn < GameSpeed.at(SunDaughter.TRADE_TURN):
 		return false
 	return daughter_value(f) < 0 or (skoll.active and skoll.target == f)
 
 func can_trade_daughter() -> bool:
-	return can_act() and daughter.shelters_with(player) and turn >= SunDaughter.TRADE_TURN and not diplomacy_action_used
+	return can_act() and daughter.shelters_with(player) and turn >= GameSpeed.at(SunDaughter.TRADE_TURN) and not diplomacy_action_used
 
 # What would happen if the player offered her to f.
 func trade_quote(f: Faction) -> Dictionary:
@@ -926,30 +1169,30 @@ func player_build_walls() -> void:
 	if build_walls(player):
 		messages = ["You built walls (level %d): your city's defence +%d." % [player.walls, WALL_DEFENCE]]
 	else:
-		messages = ["Can't build walls: you need %d Industry (and walls go up to level %d)." % [WALL_COST, MAX_WALLS]]
+		messages = ["Can't build walls: you need %d Industry (and walls go up to level %d)." % [GameSpeed.cost(WALL_COST), MAX_WALLS]]
 
 func player_build_unit() -> void:
 	if not can_act():
 		return
 	if build_unit(player):
-		messages = ["You built a new army unit (%d Industry). It can move next turn. Armies: %d/%d, upkeep now %d Industry a turn." % [UNIT_COST, army_count(player), supply_cap(player), army_upkeep(player)]]
-		if food_change(player) < 0:
-			add_message("Warning: your army now eats more Food than you make (%+d a turn). If your stores run out, a unit will desert." % food_change(player))
+		messages = ["You built a new army unit (%d Industry). It can move next turn. Armies: %d/%d, upkeep now %d Gold a turn." % [GameSpeed.cost(UNIT_COST), army_count(player), supply_cap(player), army_upkeep(player)]]
+		if gold_change(player) < 0:
+			add_message("Warning: your troops now cost more Gold than you make (%+d a turn). If your Gold runs out, a unit will desert." % gold_change(player))
 		player.units[-1].moves = 0 # a freshly built unit waits a turn, as is usual
 	else:
 		if army_count(player) >= supply_cap(player):
 			messages = ["Can't build: your supply is full (%d armies: %d + population, +%d with a Barracks)." % [supply_cap(player), SUPPLY_BASE, Buildings.BARRACKS_SUPPLY]]
 		else:
-			messages = ["Can't build: you need %d Industry and a free hex at your city." % UNIT_COST]
+			messages = ["Can't build: you need %d Industry and a free hex at your city." % GameSpeed.cost(UNIT_COST)]
 
 func player_build_scout() -> void:
 	if not can_act():
 		return
 	if build_scout(player):
-		messages = ["You built a scout (%d Industry): 2 moves, sees 3 hexes, eats nothing, but weak (Strength %d). It can move next turn." % [SCOUT_COST, Unit.SCOUT_STRENGTH]]
+		messages = ["You built a scout (%d Industry): 2 moves, sees 3 hexes, eats nothing, but weak (Strength %d). It can move next turn." % [GameSpeed.cost(SCOUT_COST), Unit.SCOUT_STRENGTH]]
 		player.units[-1].moves = 0
 	else:
-		messages = ["Can't build a scout: you need %d Industry, a free hex at your city, and at most %d scouts." % [SCOUT_COST, MAX_SCOUTS]]
+		messages = ["Can't build a scout: you need %d Industry, a free hex at your city, and at most %d scouts." % [GameSpeed.cost(SCOUT_COST), MAX_SCOUTS]]
 
 # Found an outpost on a hex chosen by the player (see outpost_spots for where).
 func player_build_outpost(cell: Vector2i) -> bool:
@@ -959,7 +1202,8 @@ func player_build_outpost(cell: Vector2i) -> bool:
 		messages = ["Can't found an outpost there."]
 		return false
 	var t := terrain_at(cell)
-	messages = ["You founded an outpost on %s (%d Industry): +%d Food and +%d Industry a turn. It claims the hexes around it; in a war, guard it or lose it." % [Terrain.NAMES[t].to_lower(), OUTPOST_COST, Terrain.OUTPOST_FOOD[t], Terrain.OUTPOST_INDUSTRY[t]]]
+	var food: int = Terrain.OUTPOST_FOOD[t] + (CRATER_FOOD if is_crater_land(cell) else 0)
+	messages = ["You founded an outpost on %s%s (%d Industry): +%d Food and +%d Industry a turn. It claims the hexes around it; in a war, guard it or lose it." % [Terrain.NAMES[t].to_lower(), " by the crater" if is_crater_land(cell) else "", GameSpeed.cost(OUTPOST_COST), food, Terrain.OUTPOST_INDUSTRY[t]]]
 	update_sight()
 	return true
 
@@ -1078,11 +1322,11 @@ func ai_wars_turn() -> void:
 				continue
 			var key := pair_key(a, b)
 			if ai_war_since.has(key):
-				if a.name < b.name and turn - ai_war_since[key] >= AI_PEACE_AFTER:
-					var chance := AI_PEACE_CHANCE * (2.0 if turn >= Skoll.WARNING_TURN else 1.0)
+				if a.name < b.name and turn - ai_war_since[key] >= GameSpeed.span(AI_PEACE_AFTER):
+					var chance := AI_PEACE_CHANCE * (2.0 if turn >= GameSpeed.skoll_howl() else 1.0)
 					if randf() < chance:
 						ai_war_since.erase(key)
-						ai_truce_until[key] = turn + Diplomacy.TRUCE_TURNS
+						ai_truce_until[key] = turn + GameSpeed.span(Diplomacy.TRUCE_TURNS)
 						add_message("The %s and the %s made peace." % [a.name, b.name])
 			elif turn >= ai_truce_until.get(key, 0) and not tribute_bound(a, b) and randf() < AI_WAR_CHANCE:
 				var gap := army_power(a) - army_power(b)
@@ -1235,13 +1479,13 @@ func attack_city(u: Unit, f: Faction) -> void:
 	u.hp -= taken
 	add_message("%s attacked %s (attack %d against defence %d): the city lost %d HP (%d left), the attacker %d." % [who, whose, attack, defence, dealt, maxi(0, f.city_hp), taken])
 	if u.hp <= 0:
-		conqueror.remove_unit(u)
+		unit_died(u)
 		add_message("The attacking unit died.")
 	if f.city_hp > 0:
 		return
 	var garrison := unit_at(f.city_pos)
 	if garrison and garrison.faction == f:
-		f.remove_unit(garrison)
+		unit_died(garrison)
 	f.walls = maxi(0, f.walls - 1)
 	@warning_ignore("integer_division")
 	f.city_hp = CITY_MAX_HP / 2 # it restarts at half
@@ -1452,7 +1696,7 @@ func apply_effects(effects: Dictionary) -> void:
 func maybe_sunna_request() -> void:
 	if turn >= next_request_turn and daughter.state == SunDaughter.State.SHELTERED and daughter.holder != null and daughter.holder != player:
 		# An AI sheltering her is asked too: it grants if it has the Industry, else refuses.
-		next_request_turn = turn + SunDaughter.REQUEST_GAP
+		next_request_turn = turn + GameSpeed.span(SunDaughter.REQUEST_GAP)
 		var ai := daughter.holder
 		if ai.industry >= AI_REQUEST_COST:
 			ai.industry -= AI_REQUEST_COST
@@ -1465,7 +1709,7 @@ func maybe_sunna_request() -> void:
 		return
 	if turn < next_request_turn:
 		return
-	next_request_turn = turn + SunDaughter.REQUEST_GAP
+	next_request_turn = turn + GameSpeed.span(SunDaughter.REQUEST_GAP)
 	var r: Dictionary = TurnEvents.SUNNA_REQUESTS.pick_random()
 	var grant: Dictionary = r["effects"].duplicate()
 	grant["her_favour"] = SunDaughter.REQUEST_GRANTED
@@ -1477,7 +1721,7 @@ func maybe_sunna_request() -> void:
 # From RISE_TURN: if she shelters with a faction that has earned RISE_FAVOUR,
 # she rises as the new sun and stands with them.
 func maybe_rise() -> void:
-	if turn < RISE_TURN or daughter.state != SunDaughter.State.SHELTERED or daughter.holder == null or not daughter.holder.is_alive():
+	if turn < GameSpeed.at(RISE_TURN) or daughter.state != SunDaughter.State.SHELTERED or daughter.holder == null or not daughter.holder.is_alive():
 		return
 	if not rise_missing(daughter.holder).is_empty():
 		return # Favour, another people's recognition, and a city that has held against Sköll
@@ -1492,7 +1736,7 @@ func maybe_rise() -> void:
 	if diplomacy_log.size() > DIPLOMACY_LOG_SIZE:
 		diplomacy_log.pop_front()
 	add_message("Turn %d: SUNNA HAS RISEN and stands with %s (+%d Food, +%d Industry a turn). The ash stops." % [turn, who, SunDaughter.RISEN_FOOD, SunDaughter.RISEN_INDUSTRY])
-	add_message("Sköll is MORTAL now, but enraged (Strength %d): he runs %d hexes a turn at her city. If it stands on turn %d it is Dawn; if it falls, he swallows her." % [skoll.strength, Skoll.RAGE_SPEED, END_TURN])
+	add_message("Sköll is MORTAL now, but enraged (Strength %d): he runs %d hexes a turn at her city. If it stands on turn %d it is Dawn; if it falls, he swallows her." % [skoll.strength, Skoll.RAGE_SPEED, GameSpeed.at(END_TURN)])
 
 # Does another people recognise her as f's? (Trust RECOGNISE_TRUST+ or an oath.)
 # AIs keep no Trust toward each other, so for an AI holder it is you who
@@ -1521,7 +1765,7 @@ func rise_missing(f: Faction) -> Array[String]:
 func maybe_turn_event() -> void:
 	if turn < next_event_turn or event_deck.is_empty():
 		return
-	next_event_turn = turn + randi_range(TurnEvents.MIN_GAP, TurnEvents.MAX_GAP)
+	next_event_turn = turn + randi_range(GameSpeed.span(TurnEvents.MIN_GAP), GameSpeed.span(TurnEvents.MAX_GAP))
 	var event: Dictionary = event_deck.pop_back()
 	pending_choices.append({"title": event["title"], "text": event["text"], "options": event["options"]})
 
@@ -1553,9 +1797,9 @@ func player_build_building(key: String) -> void:
 		messages = ["Can't build the %s." % Buildings.LIST[key]["name"]]
 
 func build_walls(f: Faction) -> bool:
-	if not f.is_alive() or f.walls >= MAX_WALLS or f.industry < WALL_COST:
+	if not f.is_alive() or f.walls >= MAX_WALLS or f.industry < GameSpeed.cost(WALL_COST):
 		return false
-	f.industry -= WALL_COST
+	f.industry -= GameSpeed.cost(WALL_COST)
 	f.walls += 1
 	return true
 
@@ -1563,22 +1807,22 @@ func build_walls(f: Faction) -> bool:
 # A new unit appears on the city, or on a free hex next to it if the city is occupied.
 # Returns false if there's no room or not enough Industry.
 func build_unit(f: Faction) -> bool:
-	if not f.is_alive() or f.industry < UNIT_COST or army_count(f) >= supply_cap(f):
+	if not f.is_alive() or f.industry < GameSpeed.cost(UNIT_COST) or army_count(f) >= supply_cap(f):
 		return false
 	var spot := free_spot_near(f.city_pos)
 	if spot == NO_CELL:
 		return false
-	f.industry -= UNIT_COST
+	f.industry -= GameSpeed.cost(UNIT_COST)
 	f.add_unit(spot)
 	return true
 
 func can_build_scout(f: Faction) -> bool:
-	return f.is_alive() and f.industry >= SCOUT_COST and f.scout_count() < MAX_SCOUTS and free_spot_near(f.city_pos) != NO_CELL
+	return f.is_alive() and f.industry >= GameSpeed.cost(SCOUT_COST) and f.scout_count() < MAX_SCOUTS and free_spot_near(f.city_pos) != NO_CELL
 
 func build_scout(f: Faction) -> bool:
 	if not can_build_scout(f):
 		return false
-	f.industry -= SCOUT_COST
+	f.industry -= GameSpeed.cost(SCOUT_COST)
 	f.add_unit(free_spot_near(f.city_pos), Unit.Kind.SCOUT)
 	return true
 
@@ -1596,11 +1840,11 @@ func build_scout(f: Faction) -> bool:
 func item_cost(key: String) -> int:
 	match key:
 		"army":
-			return UNIT_COST
+			return GameSpeed.cost(UNIT_COST)
 		"scout":
-			return SCOUT_COST
+			return GameSpeed.cost(SCOUT_COST)
 		"walls":
-			return WALL_COST
+			return GameSpeed.cost(WALL_COST)
 	return Buildings.cost(key)
 
 func item_name(key: String) -> String:
@@ -1696,9 +1940,9 @@ func finished_message(f: Faction, key: String) -> String:
 	var text := "Your city finished: %s." % item_name(key)
 	match key:
 		"army":
-			text = "Your city finished an army unit. Armies: %d/%d, upkeep now %d Industry a turn." % [army_count(f), supply_cap(f), army_upkeep(f)]
-			if food_change(f) < 0:
-				text += " Warning: your army now eats more Food than you make (%+d a turn)." % food_change(f)
+			text = "Your city finished an army unit. Armies: %d/%d, upkeep now %d Gold a turn." % [army_count(f), supply_cap(f), army_upkeep(f)]
+			if gold_change(f) < 0:
+				text += " Warning: your troops now cost more Gold than you make (%+d a turn)." % gold_change(f)
 		"scout":
 			text = "Your city finished a scout."
 		"walls":
@@ -1778,6 +2022,58 @@ func player_hurry() -> void:
 		player.production = 0
 	update_sight()
 
+# Finish now paid in Gold: BUY_GOLD_PER_INDUSTRY for each Industry still needed.
+func gold_hurry_cost(f: Faction) -> int:
+	var cost := hurry_cost(f)
+	return -1 if cost < 0 else cost * BUY_GOLD_PER_INDUSTRY
+
+func player_hurry_gold() -> void:
+	if not can_act():
+		return
+	var i := queue_front(player)
+	if i < 0:
+		messages = ["Nothing in the queue can be finished right now."]
+		return
+	var price := gold_hurry_cost(player)
+	if player.gold < price:
+		messages = ["Can't buy it now: it costs %d Gold and you have %d." % [price, player.gold]]
+		return
+	var key: String = player.queue[i]
+	player.gold -= price
+	player.production = maxi(0, player.production - item_cost(key))
+	player.queue.remove_at(i)
+	make_item(player, key)
+	if key == "army" or key == "scout":
+		player.units[-1].moves = 0 # bought this turn: it waits a turn, like buying at once
+	messages = [finished_message(player, key) + " (bought for %d Gold)" % price]
+	if gold_change(player) < 0:
+		add_message("Careful: your Gold now falls %d a turn. If it runs out, a unit deserts." % -gold_change(player))
+	if player.queue.is_empty() and player.production > 0:
+		player.industry += player.production
+		player.production = 0
+	update_sight()
+
+# The Market sells SELL_INDUSTRY Industry for SELL_GOLD Gold.
+func can_sell_industry(f: Faction) -> bool:
+	return f.is_alive() and f.buildings.has("market") and f.industry >= SELL_INDUSTRY
+
+func sell_industry(f: Faction) -> bool:
+	if not can_sell_industry(f):
+		return false
+	f.industry -= SELL_INDUSTRY
+	f.gold += SELL_GOLD
+	return true
+
+func player_sell_industry() -> void:
+	if not can_act():
+		return
+	if sell_industry(player):
+		messages = ["Your Market sold %d Industry for %d Gold." % [SELL_INDUSTRY, SELL_GOLD]]
+	elif not player.buildings.has("market"):
+		messages = ["You need a Market to sell Industry."]
+	else:
+		messages = ["You need %d Industry to sell." % SELL_INDUSTRY]
+
 # The city hex if it's free, otherwise a free hex next to it (NO_CELL if none).
 func free_spot_near(cell: Vector2i) -> Vector2i:
 	if not is_blocked(cell):
@@ -1804,9 +2100,11 @@ func outpost_spots(f: Faction) -> Array[Vector2i]:
 	return spots
 
 func can_place_outpost(f: Faction, c: Vector2i) -> bool:
-	if not HexMap.in_bounds(c) or not can_see(f, c) or not passable(c) or is_ash(c):
+	if not HexMap.in_bounds(c) or not can_see(f, c) or not passable(c) or is_ash(c) or terrain_at(c) == Terrain.Type.ROOT:
 		return false
-	if HexMap.hex_distance(c, f.city_pos) > OUTPOST_RANGE:
+	if HexMap.hex_distance(c, f.city_pos) > OUTPOST_RANGE and not is_crater_land(c):
+		return false # (the living land round the crater is anyone's to claim)
+	if c == crater:
 		return false
 	for other in factions:
 		if other.is_alive() and HexMap.hex_distance(c, other.city_pos) < OUTPOST_MIN_DISTANCE:
@@ -1823,9 +2121,9 @@ func can_place_outpost(f: Faction, c: Vector2i) -> bool:
 	return (u == null or u.faction == f) and not skoll.is_at(c) and rifts.walker_at(c) == null and not (daughter.is_rogue() and daughter.pos == c)
 
 func build_outpost(f: Faction, cell: Vector2i) -> bool:
-	if f.industry < OUTPOST_COST or f.outposts.size() >= MAX_OUTPOSTS or not can_place_outpost(f, cell):
+	if f.industry < GameSpeed.cost(OUTPOST_COST) or f.outposts.size() >= MAX_OUTPOSTS or not can_place_outpost(f, cell):
 		return false
-	f.industry -= OUTPOST_COST
+	f.industry -= GameSpeed.cost(OUTPOST_COST)
 	f.outposts.append(cell)
 	rifts.move(cell) # a hidden rift under it tears open elsewhere
 	return true
@@ -1840,6 +2138,8 @@ func outpost_owner(cell: Vector2i) -> Faction:
 # Territory (standard 4X): a city or outpost claims its own hex and the 6
 # around it. Returns whose territory this hex is (null if nobody's).
 func territory_owner(cell: Vector2i) -> Faction:
+	if crater != NO_CELL and HexMap.hex_distance(cell, crater) <= 1:
+		return null # the crater and the ring round it are nobody's: every people may walk up to Sunna
 	for f in factions:
 		if f.is_alive() and HexMap.hex_distance(cell, f.city_pos) <= 1:
 			return f
@@ -1874,10 +2174,10 @@ func resolve_combat(attacker: Unit, defender: Unit) -> void:
 	attacker.hp -= taken
 	var what := "%s attacked %s: dealt %d, took %d" % [attacker.faction.name, defender.faction.name, dealt, taken]
 	if defender.hp <= 0:
-		defender.faction.remove_unit(defender)
+		unit_died(defender)
 		what += ". The %s unit was destroyed" % defender.faction.name
 	if attacker.hp <= 0:
-		attacker.faction.remove_unit(attacker)
+		unit_died(attacker)
 		what += ". The %s attacker was destroyed" % attacker.faction.name
 	elif defender.hp <= 0 and not is_city(cell):
 		enter_hex(attacker, cell)
@@ -1895,18 +2195,26 @@ func attack_walker(u: Unit, w: RiftWalker) -> void:
 	w.hp -= dealt
 	u.hp -= taken
 	var who := "Your unit" if u.faction == player else "A %s unit" % u.faction.name
-	var what := "%s attacked a Rift Walker: dealt %d, took %d" % [who, dealt, taken]
+	var what := "%s attacked a %s: dealt %d, took %d" % [who, w.label(), dealt, taken]
 	var cell := w.pos
 	if w.hp <= 0:
 		rifts.remove_walker(w)
-		what += ". The Walker sank back into the roots"
+		what += ". The horde fell back into bones" if w.is_horde() else ". The brood sank back into the roots"
 	if u.hp <= 0:
-		u.faction.remove_unit(u)
+		unit_died(u)
 		what += ". The attacker was destroyed"
 	elif w.hp <= 0 and may_enter(u.faction, cell):
 		enter_hex(u, cell)
 	if u.faction == player or player_can_see(cell):
 		add_message(what + ".")
+
+# A unit dies in a fight (with a unit, a city, Sköll or a Walker): it is
+# removed, and where it fell is remembered, because the dead near a rift rise
+# as a skeleton horde at the end of the turn (Rifts.raise_hordes). Starving
+# and disbanding are not deaths in a fight.
+func unit_died(u: Unit) -> void:
+	rifts.fallen.append(u.pos)
+	u.faction.remove_unit(u)
 
 # A Walker's Strength when attacked: weakened by wounds; forest and hills help.
 func walker_defence(w: RiftWalker) -> int:
@@ -1949,7 +2257,7 @@ func defender_strength(u: Unit) -> int:
 # the Daughter's bonus if it shelters her.
 func city_defence(f: Faction) -> int:
 	var defence: int = f.walls * WALL_DEFENCE + Terrain.DEFENCE[terrain_at(f.city_pos)] # a city on hills is harder to take
-	defence += (f.population - 1) * POP_DEFENCE # bigger cities hold out better
+	defence += pop_defence(f) # bigger cities hold out better
 	if f.buildings.has("watchtower"):
 		defence += Buildings.WATCHTOWER_DEFENCE
 	var garrison := unit_at(f.city_pos)
@@ -1959,6 +2267,11 @@ func city_defence(f: Faction) -> int:
 		defence += SunDaughter.DEFENCE
 	return defence
 
+# City defence from population: +1 for every POP_PER_DEFENCE points above 1.
+func pop_defence(f: Faction) -> int:
+	@warning_ignore("integer_division")
+	return (f.population - 1) / POP_PER_DEFENCE
+
 # --- Fog of war -------------------------------------------------------------
 # Standard 4X fog. Every faction sees CITY_SIGHT around its city,
 # OUTPOST_SIGHT around its outposts, and each unit's sight around it (scouts
@@ -1967,6 +2280,10 @@ func city_defence(f: Faction) -> int:
 # them are only seen while in sight. The AI plays by the same fog for
 # exploring, ruins and outposts.
 func can_see(f: Faction, cell: Vector2i) -> bool:
+	if skoll.on_island and (island_of.get(cell, -1) == IslandMap.SKOLL or cell in skoll_root):
+		return true # everyone watches the wolf on his island and his root creeping closer
+	if cell == crater and daughter.at_crater:
+		return true # everyone sees the light in the crater
 	if f.is_alive() and HexMap.hex_distance(cell, f.city_pos) <= city_sight(f):
 		return true
 	for o in f.outposts:
