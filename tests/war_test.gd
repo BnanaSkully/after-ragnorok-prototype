@@ -73,7 +73,7 @@ func _initialize() -> void:
 		var title = s.pending_choices[0]["title"] if s.has_pending_choice() else "none"
 		s.answer_choice(answer)
 		print("6. Japanese declare war on your Celtic allies: pop-up '%s'; you %s -> at war with Japanese=%s, still allied=%s, Celtic Trust %+d, oathbreaker=%s, her Favour %d -> %d" % [title, "join" if answer == 0 else "stay out", s.at_war(s.player, jp), s.relation(celtic).pact_active(), s.relation(celtic).trust, s.relation(celtic).is_oathbreaker(), fav, s.player.favour])
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	# 7. peace brings a truce: no new war from them during it
 	m = new_game(); s = m.state; greek = s.ais[2]
 	var r = s.relation(greek)
@@ -99,6 +99,7 @@ func _initialize() -> void:
 	print("8. you attack your Celtic allies: at war=%s, allied=%s, Trust %d, oathbreaker=%s, her Favour %d -> %d" % [s.at_war(s.player, celtic), s.relation(celtic).pact_active(), s.relation(celtic).trust, s.relation(celtic).is_oathbreaker(), fav2, s.player.favour])
 	m.queue_free()
 
+	H.use_env_map()
 	# Part 2: 300 full games. The player builds, explores a little, and uses
 	# diplomacy at random: proposes oaths, asks for peace, answers every pop-up.
 	var st := {"wars on you": 0, "your wars": 0, "ai-ai wars": 0, "peace made": 0, "allies honoured": 0, "allies broke": 0, "calls to arms": 0, "ai betrayals": 0}
@@ -119,7 +120,7 @@ func _initialize() -> void:
 				H.answer_choices(s)
 			if s.player.industry >= 10 and s.player.walls < 2 and s.turn >= 8: s.player_build_walls()
 			elif s.player.outposts.size() < 2 and s.player.industry >= GameState.OUTPOST_COST and not s.outpost_spots(s.player).is_empty(): s.player_build_outpost(s.outpost_spots(s.player).pick_random())
-			elif s.food_change(s.player) > 0: s.player_build_unit()
+			elif s.gold_change(s.player) >= GameState.ARMY_GOLD: s.player_build_unit()
 			var f = s.ais[randi() % 3]
 			if randf() < 0.5: s.player_propose_pact(f)
 			# now and then, attack an AI unit next to one of yours (declaring war)
@@ -156,7 +157,7 @@ func _initialize() -> void:
 				if rr.trust < -10 or rr.trust > 10: bad["trust range"] = 1
 			if s.turn > 40: bad["game never ended"] = 1; break
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	print("300 games, per game: %s" % ", ".join(st.keys().map(func(k): return "%s %.2f" % [k, st[k] / float(n_games)])))
 	print("Endings: %s" % ends)
 	print("Impossible states: %s" % (bad if bad.size() > 0 else "none"))

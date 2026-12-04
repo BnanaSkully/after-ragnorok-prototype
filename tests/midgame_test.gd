@@ -153,10 +153,11 @@ func _initialize() -> void:
 	print("   24 turns holding her: each AI's Trust %s (expect -%d each, the cap)" % [s.relations.map(func(r): return r.trust), SunDaughter.CLAIM_TRUST_MAX])
 	m.queue_free()
 
+	H.use_env_map()
 	# Part 2: full games
 	var n_games: int = H.games(300)
 	var ends := {}; var bad := {}
-	var st := {"returns": 0.0, "ash": 0.0, "rose": 0.0, "rose with you": 0.0, "swallowed": 0.0, "requests": 0.0, "game length": 0.0, "factions devoured": 0.0, "you hold her on turn 10": 0.0, "AIs demand her": 0.0, "wars on you over her": 0.0, "AI wars over her": 0.0, "carried off by a conquest": 0.0, "blocked only by Sköll never attacking (you)": 0.0, "blocked only by Sköll never attacking (anyone)": 0.0, "you had Favour 8+ on turn 20+ but no recognition": 0.0}
+	var st := {"returns": 0.0, "ash": 0.0, "rose": 0.0, "rose with you": 0.0, "swallowed": 0.0, "requests": 0.0, "game length": 0.0, "factions devoured": 0.0, "you hold her on turn 10": 0.0, "AIs demand her": 0.0, "wars on you over her": 0.0, "AI wars over her": 0.0, "carried off by a conquest": 0.0, "blocked only by Sköll never attacking (you)": 0.0, "blocked only by Sköll never attacking (anyone)": 0.0, "you had Favour 8+ on turn 20+ but no recognition": 0.0, "your population on turn 20": 0.0, "AI population on turn 20": 0.0}
 	for g in n_games:
 		m = load("res://main.tscn").instantiate()
 		root.add_child(m)
@@ -172,10 +173,13 @@ func _initialize() -> void:
 				if c["title"].begins_with("SUNNA"): requests += 1
 			H.answer_choices(s)
 			if s.player.walls < 2 and s.player.industry >= GameState.WALL_COST and s.turn >= 8: s.player_build_walls()
-			elif s.food_change(s.player) > 0: s.player_build_unit()
+			elif s.gold_change(s.player) >= GameState.ARMY_GOLD: s.player_build_unit()
 			for key in GameState.Buildings.LIST: s.player_build_building(key)
 			s.end_turn()
 			if s.turn == 10 and s.daughter.shelters_with(s.player): st["you hold her on turn 10"] += 1
+			if s.turn == 20:
+				st["your population on turn 20"] += s.player.population
+				for f in s.ais: st["AI population on turn 20"] += f.population / 3.0
 			var h = s.daughter.holder
 			if s.turn >= GameState.RISE_TURN and s.daughter.state == SunDaughter.State.SHELTERED and h != null and h.is_alive():
 				var miss = s.rise_missing(h)
@@ -200,7 +204,7 @@ func _initialize() -> void:
 		st["returns"] += s.skoll.returns; st["ash"] += s.ash.size(); st["game length"] += s.turn
 		st["rose"] += int(s.daughter.is_risen()); st["rose with you"] += int(s.daughter.risen_with(s.player))
 		st["swallowed"] += int(s.daughter.is_swallowed()); st["requests"] += requests; st["factions devoured"] += s.devoured.size()
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	print("Part 2, %d games, per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.2f" % [k, st[k] / n_games]))])
 	print("Endings: %s" % ends)
 	print("Impossible states: %s" % (bad if bad.size() > 0 else "none"))

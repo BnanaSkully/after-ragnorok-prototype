@@ -22,7 +22,7 @@ const VARIANTS := 3 # different random layouts per land type, so the map doesn't
 
 const EARTH := Color(0.32, 0.24, 0.17)
 const STONE := Color(0.42, 0.41, 0.4)
-const GRASS := [Color(0.42, 0.58, 0.3), Color(0.24, 0.4, 0.21), Color(0.5, 0.52, 0.3), Color(0.3, 0.29, 0.29), Color(0.45, 0.45, 0.44)]
+const GRASS := [Color(0.42, 0.58, 0.3), Color(0.24, 0.4, 0.21), Color(0.5, 0.52, 0.3), Color(0.3, 0.29, 0.29), Color(0.45, 0.45, 0.44), Color(0.34, 0.24, 0.15)]
 const TUFT := Color(0.6, 0.6, 0.25)
 const PINE := Color(0.12, 0.28, 0.17)
 const TRUNK := Color(0.3, 0.2, 0.12)
@@ -32,6 +32,7 @@ const SNOW := Color(0.92, 0.94, 0.97)
 const WATER := Color(0.13, 0.3, 0.55)
 const ASH_TOP := Color(0.36, 0.34, 0.33)
 const STUMP := Color(0.15, 0.13, 0.12)
+const BARK := Color(0.46, 0.33, 0.2) # a root bridge of Yggdrasil
 
 # How high a unit or city stands on each land (index = Terrain.Type).
 static func top_height(land: int) -> float:
@@ -92,6 +93,12 @@ static func build_tile(land: int, rng: RandomNumberGenerator) -> ArrayMesh:
 			peak(b, Vector3(cos(a) * 0.42, top, sin(a) * 0.42), 0.38, 0.95)
 			a += rng.randf_range(2.0, 3.6)
 			peak(b, Vector3(cos(a) * 0.42, top, sin(a) * 0.42), 0.34, 0.8)
+		Terrain.Type.ROOT:
+			# a root lying on the water: low bark ridges and knots on a dark wooden top
+			for i in 5:
+				var at := ring_spot(rng, 0.1, 0.7, top)
+				var r := rng.randf_range(0.12, 0.2)
+				b.part(sphere(r, r * 0.45), 0.0, at, BARK)
 	return b.commit()
 
 # Dead land under the ash: grey top, a few burnt stumps.

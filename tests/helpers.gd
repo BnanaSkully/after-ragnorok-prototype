@@ -38,3 +38,19 @@ static func games(full: int) -> int:
 		print("(quick mode: %d games instead of %d)" % [int(quick), full])
 		return int(quick)
 	return full
+
+# Measuring on the island map or another speed: MAP=islands and SPEED=normal
+# (or long) make every game main.tscn starts from now on use them. Call it
+# before the full-game part of a test (rule checks on fixed hexes stay on the
+# classic map they were written for).
+static func use_env_map() -> void:
+	if OS.get_environment("MAP") == "islands":
+		GameState.next_map = GameState.MapType.ISLANDS
+		print("(island map)")
+	var sp := OS.get_environment("SPEED")
+	if sp == "normal":
+		GameState.next_speed = GameSpeed.Speed.NORMAL
+	elif sp == "long":
+		GameState.next_speed = GameSpeed.Speed.LONG
+	if sp != "":
+		print("(speed %s)" % sp)

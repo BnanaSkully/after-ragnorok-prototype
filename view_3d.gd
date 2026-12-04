@@ -30,6 +30,7 @@ const TILE_MODELS := {
 	Terrain.Type.PLAINS: "plains", Terrain.Type.FOREST: "forest", Terrain.Type.HILLS: "hills",
 	"plains_living": "plains_living", "forest_living": "forest_living", "hills_living": "hills_living",
 	"settlement": "settlement", "ruins": "ruins", "rift": "rift", "dead_land": "dead_land",
+	"settlement_jp": "settlement_jp",
 	# other layouts of the same land (the terrain tile kit), so the map doesn't look tiled
 	"plains_b": "plains_b", "plains_c": "plains_c", "forest_b": "forest_b", "forest_c": "forest_c",
 	"plains_living_b": "plains_living_b", "plains_living_c": "plains_living_c",
@@ -70,11 +71,18 @@ const FAR_RIDGE_COLOURS := {"Far rock": Color(0.05, 0.06, 0.08), "Far snow": Col
 const SEASON_GLOW_COLOUR := Color(0.55, 0.75, 1.0) # the season: a cold blue light over each rift you can see
 const SEASON_GLOW_ENERGY := 6.0
 const SEASON_GLOW_RANGE := 3.0 # world units (a hex is about 1.7 across): lights the hexes around it too
-# Rift Walkers (rifts.gd): no model yet, so a figure made in code: three dark
-# roots twisting up round a cold blue glowing heart, on a blue ring.
-const WALKER_HEIGHT := 0.8 # a little shorter than a unit
-const WALKER_ROOT_COLOUR := Color(0.07, 0.08, 0.12)
-const WALKER_GLOW := 2.5 # how bright its heart and ring shine
+# Rift Walkers (rifts.gd) are Nathan's brood model (units/brood.glb, a static
+# serpent made to fit a hex), on a cold blue ring like the units' rings.
+const BROOD := preload("res://assets/models/units/brood.glb")
+const BROOD_SCALE := 1.3 # the model is about 1.1 long and 0.75 tall; a little bigger so it reads next to units (1.4 long still fits a hex)
+const WALKER_HEIGHT := 1.0 # how tall it stands, scaled (for its map pin)
+const WALKER_GLOW := 1.5 # how bright its ring shines
+# Skeleton hordes: PLACEHOLDER until Nathan's skeleton model is in the repo
+# (none found on 23 Nov): the warrior model painted bone-white, standing still
+# on the same blue ring. To use the real model, preload it here (and drop the
+# bone paint in make_walker_figure).
+const HORDE_MODEL := preload("res://assets/models/units/warrior.glb")
+const HORDE_BONE := Color(0.5, 0.47, 0.4) # bone (lighter washed out to white under the lights)
 const OUTPOST := preload("res://assets/models/props/outpost.glb")
 const OUTPOST_OFFSET := Vector3(0.0, 0.0, -0.42)
 const PEAK_TALL := preload("res://assets/models/props/peak_tall.glb")
@@ -99,6 +107,18 @@ const MODEL_GROUND := 0.39 # how high the ground is on the models (units and ban
 const CITY_UNIT_OFFSET := Vector3(0.0, 0, 0.92) # a unit in its city stands in front of the longhouse, toward the camera, clear of its wall and ring (0.5 hid it inside, 0.78 overlapped the wall; the hex corner is at 0.98)
 const WARRIOR := preload("res://assets/models/units/warrior.glb")
 const SCOUT := preload("res://assets/models/units/scout.glb")
+# Each people's own look (Nathan's Meshy models): city tile, army, scout and outpost.
+# A people missing here, or a part it has no model for yet, uses the Norse models above.
+# The outpost's "scale" and "turn" fit it in the back of the hex like the Norse one.
+const FACTION_LOOKS := {
+	"Japanese": {
+		"settlement": "settlement_jp",
+		"army": preload("res://assets/models/units/samurai_jp.glb"),
+		"scout": preload("res://assets/models/units/archer_jp.glb"), # the archer stands in until the scout is modelled
+		"outpost": preload("res://assets/models/props/outpost_jp.glb"),
+		"outpost_scale": 0.5, "outpost_turn": PI / 2.0,
+	},
+}
 const UNIT_BAND_SHADER := preload("res://assets/shaders/unit_band.gdshader")
 const SKOLL_GLOW_SHADER := preload("res://assets/shaders/skoll_glow.gdshader") # his orange glow, shifted toward gold
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
@@ -221,6 +241,16 @@ func _ready() -> void:
 	# start over the middle of the map, nudged right so the side panel doesn't cover it
 	var last := cell_position(Vector2i(HexMap.COLS - 1, HexMap.ROWS - 1))
 	cam_target = Vector3(last.x * 0.5 + 3.0, 0.0, last.z * 0.5)
+	if state.map_type == GameState.MapType.ISLANDS:
+		# the island map is too big to see at once: start over your own island
+		var sum := Vector3.ZERO
+		var count := 0
+		for c in state.island_of:
+			if state.island_of[c] == state.player_island:
+				sum += cell_position(c)
+				count += 1
+		if count > 0:
+			cam_target = sum / count + Vector3(3.0, 0.0, 0.0)
 	place_camera()
 
 # --- Hex positions: the same layout as hex_view_2d.gd (pointy-top, offset rows) ---
@@ -250,7 +280,8 @@ func tile_key(c: Vector2i) -> Variant:
 	if s.phase != GameState.Phase.LANDING:
 		for f in s.factions:
 			if f.city_pos == c:
-				return "settlement"
+				var own: String = FACTION_LOOKS.get(f.name, {}).get("settlement", "settlement")
+				return own if tile_scenes.has(own) else "settlement"
 		for r in s.ruins:
 			if r["cell"] == c and not r["taken"]:
 				return "ruins"
@@ -320,7 +351,7 @@ func build_meshes() -> void:
 		if ResourceLoader.exists(PROP_PATH % n):
 			shore_scenes.append(load(PROP_PATH % n))
 	for key in tile_scenes:
-		if not key is String or not key in ["settlement", "rift"]:
+		if not key is String or not (key == "rift" or key.begins_with("settlement")):
 			stand_heights[key] = centre_height(tile_scenes[key])
 	city_mesh = BoxMesh.new()
 	city_mesh.size = Vector3(0.2, 0.26, 0.02)
@@ -956,10 +987,16 @@ func update_cities() -> void:
 				continue
 			known[c] = true
 			var model: Node3D = outpost_models.get(c)
+			var look: Dictionary = FACTION_LOOKS.get(f.name, {})
+			var scene: PackedScene = look.get("outpost", OUTPOST)
+			if model != null and model.get_meta("scene") != scene:
+				model.queue_free() # taken over by another people
+				model = null
 			if model == null:
-				model = OUTPOST.instantiate()
-				model.scale = Vector3.ONE * HEX_RADIUS
-				model.rotation.y = PI # its door toward the middle of the hex
+				model = scene.instantiate()
+				model.set_meta("scene", scene)
+				model.scale = Vector3.ONE * HEX_RADIUS * look.get("outpost_scale", 1.0)
+				model.rotation.y = PI + look.get("outpost_turn", 0.0) # its door toward the middle of the hex
 				add_child(model)
 				outpost_models[c] = model
 			var base := cell_position(c) + OUTPOST_OFFSET * HEX_RADIUS
@@ -1006,10 +1043,11 @@ func update_units(delta: float) -> void:
 				continue # hidden by fog of war
 			seen[u] = true
 			var fig: Node3D = figures.get(u)
-			if fig == null or fig.get_meta("scout") != u.is_scout():
+			var scene := unit_scene(f, u.is_scout())
+			if fig == null or fig.get_meta("scene") != scene:
 				if fig != null:
 					fig.queue_free()
-				fig = make_figure(u.is_scout())
+				fig = make_figure(scene)
 				figures[u] = fig
 			var col: Color = colour_of.call(f)
 			if f == state.player and u.moves <= 0:
@@ -1033,55 +1071,53 @@ func update_walkers(delta: float) -> void:
 		seen[w] = true
 		var fig: Node3D = walker_figures.get(w)
 		if fig == null:
-			fig = make_walker_figure()
+			fig = make_walker_figure(w.is_horde())
 			walker_figures[w] = fig
 		walk_figure(fig, w.pos, cell_position(w.pos) + Vector3(0, hex_top(w.pos), 0), delta)
-		fig.rotate_y(delta * 0.4) # it turns slowly, as if looking for something
 	for w in walker_figures.keys():
 		if not seen.has(w):
 			walker_figures[w].queue_free()
 			walker_figures.erase(w)
 
-func make_walker_figure() -> Node3D:
+func make_walker_figure(horde := false) -> Node3D:
 	var fig := Node3D.new()
 	fig.set_meta("cell", NO_CELL)
 	fig.set_meta("walk", 0.0)
 	fig.set_meta("marker", SEASON_GLOW_COLOUR)
-	var root_mesh := CylinderMesh.new()
-	root_mesh.top_radius = 0.02
-	root_mesh.bottom_radius = 0.09
-	root_mesh.height = WALKER_HEIGHT
-	root_mesh.radial_segments = 6
-	for i in 3: # three roots leaning in, twisted round each other
-		var root := MeshInstance3D.new()
-		root.mesh = root_mesh
-		root.material_override = material(WALKER_ROOT_COLOUR)
-		var a := TAU * i / 3.0
-		root.position = Vector3(cos(a) * 0.12, WALKER_HEIGHT / 2.0, sin(a) * 0.12)
-		root.rotation = Vector3(sin(a) * 0.35, a, -cos(a) * 0.35)
-		fig.add_child(root)
-	var heart := MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.11
-	ball.height = 0.22
-	heart.mesh = ball
-	heart.material_override = glow_material(SEASON_GLOW_COLOUR, WALKER_GLOW)
-	heart.position = Vector3(0, WALKER_HEIGHT * 0.55, 0)
-	heart.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fig.add_child(heart)
+	if horde:
+		var skel: Node3D = HORDE_MODEL.instantiate()
+		skel.scale = Vector3.ONE * UNIT_HEIGHT / UNIT_MODEL_HEIGHT
+		var bone := StandardMaterial3D.new()
+		bone.albedo_color = HORDE_BONE
+		bone.roughness = 0.9
+		for m in skel.find_children("*", "MeshInstance3D", true, false):
+			(m as MeshInstance3D).material_override = bone
+		fig.add_child(skel)
+	else:
+		var brood: Node3D = BROOD.instantiate()
+		brood.scale = Vector3.ONE * BROOD_SCALE
+		fig.add_child(brood)
 	var ring := MeshInstance3D.new()
 	ring.mesh = unit_ring_mesh
 	ring.position = Vector3(0, 0.02, 0)
-	ring.material_override = glow_material(SEASON_GLOW_COLOUR, WALKER_GLOW * 0.6)
+	ring.material_override = glow_material(SEASON_GLOW_COLOUR, WALKER_GLOW)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fig.add_child(ring)
+	fig.rotation.y = randf() * TAU # (until it first moves; then it faces the way it goes)
 	add_child(fig)
 	return fig
 
-func make_figure(is_scout: bool) -> Node3D:
-	var fig: Node3D = (SCOUT if is_scout else WARRIOR).instantiate()
+# The model a unit shows: its people's own (FACTION_LOOKS), else the Norse one.
+func unit_scene(f: Faction, is_scout: bool) -> PackedScene:
+	var look: Dictionary = FACTION_LOOKS.get(f.name, {})
+	if is_scout:
+		return look.get("scout", SCOUT)
+	return look.get("army", WARRIOR)
+
+func make_figure(scene: PackedScene) -> Node3D:
+	var fig: Node3D = scene.instantiate()
 	fig.scale = Vector3.ONE * UNIT_HEIGHT / UNIT_MODEL_HEIGHT
-	fig.set_meta("scout", is_scout)
+	fig.set_meta("scene", scene)
 	fig.set_meta("cell", NO_CELL)
 	fig.set_meta("walk", 0.0)
 	var anim: AnimationPlayer = fig.find_child("AnimationPlayer", true, false)

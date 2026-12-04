@@ -58,6 +58,7 @@ Run a test:
 | deal_test.gd | trading: quotes, trades, gifts (Trust cap), paying for peace, AI trade offers; 300 games |
 | tribute_test.gd | taking cities: tributary, tribute paid, no wars between them, uprisings (AI and you), siege odds, Sköll freeing tributaries; 300 games |
 | border_test.gd | closed borders: who may enter, AIs stay out, crossing declares war, walking out after peace, open borders both ways and expiry, allies/overlords; 300 games: no unit inside closed borders after a turn |
+| music_test.gd | the music (music_manager.gd): the autoload loads, every music file is there, loops loop, the buses exist, set_threat switches, the Crossing fades out before the campaign, stingers don't overlap and dip the music; 30 real games followed turn by turn (stingers per game, threat on what share of turns) |
 | skoll_spawn_test.gd | where Sköll comes out: distance to cities, one rift per city, who he hunts first (fairness) |
 | choices_test.gd | ruins and events: nothing useless offered (Favour at 10), every event option costs something, every event can always be answered |
 | buildings_test.gd | each city building's effect exactly; 300 games: buildings the AIs own and Industry left unspent on turn 15 |
@@ -67,6 +68,8 @@ Run a test:
 | midgame_test.gd | Part 2: Sköll returning stronger, wounds and driving him back, ash, support against him, Sunna's requests and rising, swallowing, the endings; full 40-turn games (returns, ash, rising, endings, impossible states) |
 | zoc_test.gd | zone of control: each rule on a set-up game (stop next to an enemy army, no slipping past, attack allowed, peace, scouts, own city, the AI obeys it); full games with the rule off and on |
 | hud_screenshot.gd | (screenshot) the HUD at 1152x648: landing, turn 1 and turn 16 with every panel open in turn, a pop-up put aside with its badge, toasts, 2D and 3D. Takes about 4 minutes (3D on a software renderer) |
+| island_test.gd | the island map (Short speed, 100 games to turn 16): landing only on your own island, every city reachable on turn 1 but not the middle island or Sköll's, the roots reaching the middle island on their turn, Sköll appearing on his island and crossing on his turn, rifts on their city's island, ruins never on roots or ash, no unit on water or a growing root; whom Sköll hunts first |
+| speed_test.gd | game speeds: the helper numbers at Short/Normal/Long, then passive games at each speed (100/40/20): length, endings, Sköll's returns and Strength, ash, armies, Sunna, ms a game. MAP=islands plays them on the island map |
 | active_sunna.gd | not in run_all: full games with a player who chases Sunna's rising (grants her requests, keeps an oath): Dawn with you (target about 15%) |
 | helpers.gd | not a test: shared helpers (answer every pop-up, list landing hexes) |
 
@@ -78,7 +81,10 @@ S=/tmp/shots xvfb-run -a -s "-screen 0 1152x648x24" /tmp/godot --rendering-drive
 
 (fog_screenshot.gd, four_click_screenshot.gd, early_screenshot.gd, war_screenshot.gd, deal_screenshot.gd, tribute_screenshot.gd, border_screenshot.gd, city_screenshot.gd, tooltip_screenshot.gd, health_screenshot.gd, supply_screenshot.gd, midgame_screenshot.gd, zoc_screenshot.gd, view3d_screenshot.gd, touch_screenshot.gd: real clicks (tooltip_screenshot hovers the mouse and prints each tooltip) in a window; images go to $S. touch_screenshot.gd taps the 3D button, drags one finger and pinches two, printing the camera after each. early_screenshot.gd saves the Landing, turn 1, a scout move, choosing an outpost, a pop-up and turn 9.)
 
+The island map and other speeds: `MAP=islands` (and `SPEED=normal` or `SPEED=long`) make the full-game part of midgame_test, army_test, active_sunna, war_test, four_test, early_game_test and walker_test play on that map/speed (tests/helpers.gd use_env_map; the set-up checks before it stay on the classic map). island_screenshot.gd shows the island map in 2D and 3D and the Settings buttons.
+
 Gotchas:
+- A loop of full games that never awaits a frame must free() each main.tscn, not queue_free() it: queue_free waits for a frame, so every game stayed in memory (on the island map that ran out of memory).
 - The map's terrain is random. A test that puts units on fixed hexes must call `H.flatten(s)` before the Landing, or a hex may be water.
 - Ruins and small events open a pop-up that blocks End Turn. A test that loops over end_turn must answer them first (`H.answer_choices(s)`), or it never ends.
 - If a test script hits a script error it stops before quit() and Godot hangs until the timeout. Always run with `timeout`.
