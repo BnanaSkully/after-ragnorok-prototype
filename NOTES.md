@@ -144,3 +144,9 @@ Nathan's lore: the broods (his brood.glb model) are Yggdrasil's rogue army; a sk
 Nathan: "The skeleton horde that spawns is from dead near rift", and "Models should already be created". No skeleton model is in any branch (checked every .glb/.gltf/.fbx/.blend/.obj in all 27 branches and the uploads); the only skeleton art is concept art (chaos_warbands_concepts.png's undead warrior, the Frostbound Ossuary). So the 3D figure is a placeholder (warrior.glb painted bone) behind one constant, view_3d.HORDE_MODEL.
 Rules (Claude's defaults, like the broods): every death in a fight goes through GameState.unit_died, which remembers the hex (Rifts.fallen); at the end of the turn each one within HORDE_RANGE 2 of a rift raises a horde there (or next to it), at most 2 per rift; Strength 2, 6 HP, no healing; otherwise the brood rules. RiftWalker gained a kind, and strength/max_hp are per creature now.
 Measured (full suite, 300 games): about 2 hordes rise a game, 0.7 still out on turn 40, no impossible states in any test. Passive player (midgame_test) devoured 116 -> 102, Dawn with you 10 -> 5 of 300; strong player (army_test, 200 games) devoured 37 -> 41. All within noise of the brood numbers.
+## Japanese models (3 Dec 2026)
+
+- Nathan made GPT concepts; Claude ran them through Meshy's API (image to 3D, latest model; the units rigged by Meshy with its Idle and Casual_Walk clips, renamed idle and walk). Cost 142 credits: 30 per model, 5 per rig, 3 per clip
+- Cleanup: textures shrunk to 1024 px, ICC profiles stripped, the city scaled to the 0.98 hex with its base at y = 0, the outpost decimated to 15k triangles
+- The archer is the Japanese scout for now; the real scout's concept needs its scarf fixed first (Meshy fuses flying cloth into lumps)
+
