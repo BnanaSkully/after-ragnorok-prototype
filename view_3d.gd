@@ -28,11 +28,42 @@ const HEX_RADIUS := 1.0
 # (the rest of a hex is the gap between tiles), base at y = 0, ground at MODEL_GROUND.
 const TILE_MODELS := {
 	Terrain.Type.PLAINS: "plains", Terrain.Type.FOREST: "forest", Terrain.Type.HILLS: "hills",
-	"plains_living": "plains_living", "forest_living": "forest_living",
-	"settlement": "settlement", "ruins": "ruins", "rift": "rift",
+	"plains_living": "plains_living", "forest_living": "forest_living", "hills_living": "hills_living",
+	"settlement": "settlement", "ruins": "ruins", "rift": "rift", "dead_land": "dead_land",
 	"settlement_jp": "settlement_jp",
+	# other layouts of the same land (the terrain tile kit), so the map doesn't look tiled
+	"plains_b": "plains_b", "plains_c": "plains_c", "forest_b": "forest_b", "forest_c": "forest_c",
+	"plains_living_b": "plains_living_b", "plains_living_c": "plains_living_c",
+	"forest_living_b": "forest_living_b", "forest_living_c": "forest_living_c",
 }
+# Each hex picks one of these layouts by its position (the hex's "variant", 0-2), so a
+# hex always shows the same one. A layout whose file is missing falls back to the first.
+const TILE_LAYOUTS := {
+	Terrain.Type.PLAINS: [Terrain.Type.PLAINS, "plains_b", "plains_c"],
+	Terrain.Type.FOREST: [Terrain.Type.FOREST, "forest_b", "forest_c"],
+	"plains_living": ["plains_living", "plains_living_b", "plains_living_c"],
+	"forest_living": ["forest_living", "forest_living_b", "forest_living_c"],
+}
+# The ashen look (plains, forest and hills near ash or a known rift): tinted warm charcoal.
+const ASHEN_KEYS := [Terrain.Type.PLAINS, Terrain.Type.FOREST, Terrain.Type.HILLS,
+	"plains_b", "plains_c", "forest_b", "forest_c"]
 const TILE_MODEL_PATH := "res://assets/models/tiles/%s.glb"
+# Shores and the board's edge (the terrain tile kit, props/): basalt rocks and reeds
+# along every land edge that meets water you have seen, a ring of basalt columns
+# falling into the void round the board, and far mountain ridges beyond it.
+const PROP_PATH := "res://assets/models/props/%s.glb"
+const SHORE_PROPS := ["shore_rocks_a", "shore_rocks_b", "shore_rocks_c"]
+const SHORE_CHANCE := 0.8 # some shore edges stay bare, so the rocks don't look laid in a line
+const SHORE_OFFSET := 0.86 # from the hex centre to the rocks: just outside the tile's side (0.85)
+const EDGE_CLIFFS := ["edge_cliff_a", "edge_cliff_b"]
+const EDGE_RING_DROP := [0.0, -0.45] # how far the first and second ring of cliffs sit below the board
+const FAR_RIDGES := ["far_ridge_a", "far_ridge_b"]
+const FAR_RIDGE_COUNT := 12
+const FAR_RIDGE_MARGIN := Vector2(14.0, 12.0) # how far beyond the board's edge the ridges stand
+const FAR_RIDGE_DROP := -3.5
+# Far ridges are painted dark, close to the background, so they read as shapes in the
+# dark and never pull the eye from the board (their own colours lit up pale blue).
+const FAR_RIDGE_COLOURS := {"Far rock": Color(0.05, 0.06, 0.08), "Far snow": Color(0.13, 0.14, 0.17)}
 # Mountains are built from peak props on a plain basalt hex base, so neighbouring
 # mountain hexes join into ranges (see make_mountain). Peaks: base at y = 0, sized in hex units.
 # Nathan's outpost prop (base at y = 0, sized in hex units), at the back of its hex so a
@@ -65,10 +96,9 @@ const TILE_MODEL_RADIUS := 0.98 # made for hexes 1.0 apart (centre to corner), s
 # ASHEN_RIFT_RANGE of a rift the PLAYER has found (Faction.known_rifts only, so the
 # ground never gives away a hidden rift).
 const ASHEN_RIFT_RANGE := 2
-const LIVING_MODELS := {Terrain.Type.PLAINS: "plains_living", Terrain.Type.FOREST: "forest_living"}
+const LIVING_MODELS := {Terrain.Type.PLAINS: "plains_living", Terrain.Type.FOREST: "forest_living", Terrain.Type.HILLS: "hills_living"}
 const DEAD_LAND_TINT := Color(0.62, 0.6, 0.6) # dead land (under ash) is the ashen look, greyed further
 const ASH_TINT := Color(0.6, 0.52, 0.42) # the ashen plains and forest: warm charcoal, not icy (Nathan, v13)
-const HILLS_TINT := Color(0.6, 0.8, 0.4) # hills toward the plains' green: grassy hills with rock, not ash
 # The grass tufts in the tile files carry no colour (Blender's colour didn't export), so
 # they showed pure white ("glints"). Painted here until the files carry their own colour.
 const TUFT_VISIBLE_DISTANCE := 15.0 # grass tufts are hidden beyond this camera distance (they shimmered far away)
@@ -155,6 +185,7 @@ var rifts_now: Array = [] # shown_rifts(), worked out once a frame
 var season_lights := {} # rift hex -> its season light (update_season_glow)
 var tiles := {} # the tile models, from TileKit3D.build_all(), shared by all hexes
 var tile_scenes := {} # tile key (a land, "settlement", "ruins", "rift") -> PackedScene
+var shore_scenes: Array[PackedScene] = [] # the shore rock pieces (SHORE_PROPS) that exist
 var overlays := {} # tint -> material that multiplies a real model's colours by the tint
 var materials := {} # colour -> StandardMaterial3D, shared
 var tile_materials := {} # tint -> material that keeps the tile's own colours, shared
@@ -204,6 +235,7 @@ func _ready() -> void:
 	build_meshes()
 	build_board()
 	build_water()
+	build_backdrop()
 	build_skoll()
 	build_sunna()
 	# start over the middle of the map, nudged right so the side panel doesn't cover it
@@ -239,7 +271,8 @@ func hex_top(cell: Vector2i) -> float:
 
 # Which tile a hex shows: "unseen", a city ("settlement"), unsearched ruins, a rift you
 # have found, or its land (a Terrain.Type; plains and forest away from ash and known
-# rifts show their living look instead, see is_ashen). Dead land shows the ashen look.
+# rifts show their living look instead, see is_ashen; each in one of its layouts, see
+# layout_of). Dead land (under ash) shows the dead_land tile.
 func tile_key(c: Vector2i) -> Variant:
 	var s := state
 	if not hex_is_explored(c):
@@ -257,9 +290,20 @@ func tile_key(c: Vector2i) -> Variant:
 	var land := s.terrain_at(c)
 	if land == Terrain.Type.MOUNTAINS and basalt_base != null:
 		return mountain_key(c)
+	if s.phase != GameState.Phase.LANDING and s.is_ash(c) and tile_scenes.has("dead_land"):
+		return "dead_land" # dead land: burnt ground, charred stumps, embers in the cracks
+	var key: Variant = land
 	if LIVING_MODELS.has(land) and not is_ashen(c):
-		return LIVING_MODELS[land]
-	return land
+		key = LIVING_MODELS[land]
+	return layout_of(c, key)
+
+# One of the land's layouts (TILE_LAYOUTS), picked by the hex's variant.
+func layout_of(c: Vector2i, key: Variant) -> Variant:
+	if not TILE_LAYOUTS.has(key) or not hexes.has(c):
+		return key
+	var layouts: Array = TILE_LAYOUTS[key]
+	var pick: Variant = layouts[int(hexes[c].get_meta("variant", 0)) % layouts.size()]
+	return pick if tile_scenes.has(pick) else key
 
 # A mountain hex's look depends on its mountain neighbours (only ones the player has
 # seen, so the shape of a range never gives away unexplored land): "mountain" alone,
@@ -303,6 +347,9 @@ func build_meshes() -> void:
 		if ResourceLoader.exists(path):
 			tile_scenes[key] = load(path)
 	basalt_base = make_basalt_base()
+	for n in SHORE_PROPS:
+		if ResourceLoader.exists(PROP_PATH % n):
+			shore_scenes.append(load(PROP_PATH % n))
 	for key in tile_scenes:
 		if not key is String or not (key == "rift" or key.begins_with("settlement")):
 			stand_heights[key] = centre_height(tile_scenes[key])
@@ -498,11 +545,9 @@ func update_board() -> void:
 			var land_owner := s.territory_owner(c)
 			if land_owner != null:
 				tint = tint.lerp(territory_colour_of.call(land_owner), 0.45)
-		if key is int and LIVING_MODELS.has(key):
+		if ASHEN_KEYS.has(key):
 			tint = tint * ASH_TINT # the ashen look
-		elif key is int and key == Terrain.Type.HILLS:
-			tint = tint * HILLS_TINT
-		if not landing and s.is_ash(c):
+		if not landing and s.is_ash(c) and not (key is String and key == "dead_land"):
 			tint = tint * DEAD_LAND_TINT
 		if dark:
 			tint = tint.darkened(0.7)
@@ -526,6 +571,112 @@ func update_board() -> void:
 			else:
 				mi.mesh = tiles[key][mi.get_meta("variant")]
 			mi.material_override = tile_material(tint)
+		show_shore(mi, c, key, tint)
+
+# Shore rocks and reeds on each edge of a land hex that meets water the player has
+# seen (seeded by the hex and the edge, so they stay put). Remade only when that changes.
+func show_shore(mi: MeshInstance3D, c: Vector2i, key: Variant, tint: Color) -> void:
+	var edges: Array[Vector2i] = []
+	var is_land: bool = not (key is String and key == "unseen") and not (key is int and key == Terrain.Type.WATER)
+	if is_land and not shore_scenes.is_empty():
+		for n in HexMap.neighbours(c):
+			if state.terrain_at(n) == Terrain.Type.WATER and hex_is_explored(n):
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([c, n, "shore"])
+				if rng.randf() < SHORE_CHANCE:
+					edges.append(n)
+	var shore: Node3D = mi.get_node_or_null("Shore")
+	if shore != null and var_to_str(shore.get_meta("edges")) != var_to_str(edges):
+		mi.remove_child(shore)
+		shore.queue_free()
+		shore = null
+	if edges.is_empty():
+		return
+	if shore == null:
+		shore = Node3D.new()
+		shore.name = "Shore"
+		shore.set_meta("edges", edges)
+		shore.rotation.y = -mi.rotation.y # placed by map direction, like a mountain's peaks
+		for n in edges:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([c, n, "shore"])
+			var out := cell_position(n) - cell_position(c)
+			out.y = 0.0
+			out = out.normalized()
+			var piece: Node3D = shore_scenes[rng.randi_range(0, shore_scenes.size() - 1)].instantiate()
+			piece.position = out * SHORE_OFFSET * HEX_RADIUS + Vector3(0, WATER_LEVEL, 0)
+			piece.rotation.y = atan2(out.x, out.z) # faces out over the water
+			piece.scale = Vector3(rng.randf_range(0.85, 1.1), rng.randf_range(0.85, 1.15), 1.0) * HEX_RADIUS
+			shore.add_child(piece)
+		mi.add_child(shore)
+	var overlay := tint_overlay(tint)
+	for part in shore.find_children("*", "GeometryInstance3D", true, false):
+		(part as GeometryInstance3D).material_overlay = overlay
+
+# The board's surroundings, made once: two rings of basalt columns round the board
+# that fall away into the void, and far mountain ridges standing in the dark beyond.
+# Scenery only: they show nothing about the map.
+func build_backdrop() -> void:
+	var cliffs: Array[PackedScene] = []
+	for n in EDGE_CLIFFS:
+		if ResourceLoader.exists(PROP_PATH % n):
+			cliffs.append(load(PROP_PATH % n))
+	var ridges: Array[PackedScene] = []
+	for n in FAR_RIDGES:
+		if ResourceLoader.exists(PROP_PATH % n):
+			ridges.append(load(PROP_PATH % n))
+	var root := Node3D.new()
+	root.name = "Backdrop"
+	add_child(root)
+	var board: Array[Vector3] = []
+	for c in hexes:
+		board.append(cell_position(c))
+	var step := sqrt(3.0) * HEX_RADIUS # centre to centre of neighbouring hexes
+	if not cliffs.is_empty():
+		for row in range(-3, HexMap.ROWS + 3):
+			for col in range(-3, HexMap.COLS + 3):
+				var c := Vector2i(col, row)
+				if HexMap.in_bounds(c):
+					continue
+				var at := cell_position(c)
+				var near := INF
+				for p in board:
+					near = minf(near, at.distance_to(p))
+				var ring := 0 if near < step * 1.1 else (1 if near < step * 2.1 else -1)
+				if ring < 0:
+					continue
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([c, "edge"])
+				var piece: Node3D = cliffs[rng.randi_range(0, cliffs.size() - 1)].instantiate()
+				piece.position = at + Vector3(0, EDGE_RING_DROP[ring] - rng.randf() * 0.08, 0)
+				piece.rotation.y = rng.randi_range(0, 5) * TAU / 6.0
+				piece.scale = Vector3.ONE * HEX_RADIUS
+				root.add_child(piece)
+	if not ridges.is_empty():
+		var lo := board[0]
+		var hi := board[0]
+		for p in board:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var centre := (lo + hi) * 0.5
+		var radius := Vector2((hi.x - lo.x) * 0.5 + FAR_RIDGE_MARGIN.x, (hi.z - lo.z) * 0.5 + FAR_RIDGE_MARGIN.y)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4242
+		for i in FAR_RIDGE_COUNT:
+			var a := TAU * (i + rng.randf_range(-0.2, 0.2)) / FAR_RIDGE_COUNT
+			var piece: Node3D = ridges[i % ridges.size()].instantiate()
+			piece.position = centre + Vector3(cos(a) * radius.x, FAR_RIDGE_DROP, sin(a) * radius.y)
+			piece.rotation.y = -a + PI * 0.5 # its long side faces the board
+			piece.scale = Vector3.ONE * rng.randf_range(1.0, 1.5)
+			for part in piece.find_children("*", "MeshInstance3D", true, false):
+				var mesh: Mesh = (part as MeshInstance3D).mesh
+				for si in mesh.get_surface_count():
+					var mat := mesh.surface_get_material(si)
+					if mat != null and FAR_RIDGE_COLOURS.has(mat.resource_name):
+						(part as MeshInstance3D).set_surface_override_material(si, material(FAR_RIDGE_COLOURS[mat.resource_name]))
+			root.add_child(piece)
+	for part in root.find_children("*", "GeometryInstance3D", true, false):
+		(part as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # Puts a tile model on a hex (made once, remade only when what the hex shows changes),
 # or takes it away (key null). The tint is laid over it like the made-in-code tiles.
