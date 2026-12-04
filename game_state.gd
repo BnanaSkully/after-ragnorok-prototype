@@ -486,11 +486,8 @@ func meteor_falls() -> void:
 		ash.erase(c)
 	for f in factions:
 		reveal_area(f, crater, CRATER_RADIUS)
-	var names: Array[String] = []
-	for f in factions:
-		names.append(SunDaughter.claim_name(f))
-	add_message("Light falls from the sky! A burning star dropped from a branch of Yggdrasil onto the middle island, and the land around the crater turns green. In the crater stands a girl made of light: %s, a new sun. Every people says she is its own (%s)." % [SunDaughter.NAME, ", ".join(names)])
-	add_message("A ward of light shields her. When the roots reach the middle island (turn %d), the first people to win her trust takes her home: move a unit next to her, then onto her. Sköll will come for her too." % GameSpeed.roots_reach_centre())
+	add_message("A burning star falls onto the middle island. In its crater stands %s, a new sun, and every people calls her its own." % SunDaughter.NAME)
+	add_message("A ward of light shields her. The roots reach her on turn %d: move a unit beside her, then onto her. Sköll will come too." % GameSpeed.roots_reach_centre())
 
 # The living land around the crater (empty before the meteor).
 func crater_land() -> Array[Vector2i]:

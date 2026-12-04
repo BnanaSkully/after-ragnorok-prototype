@@ -73,6 +73,8 @@ var active_icons := {} # icon button -> it shows the open panel
 
 const ASH_COLOUR := Color(0.36, 0.34, 0.33) # land Sköll turned to ash
 const SEASON_COLOUR := Color(0.55, 0.75, 1.0) # the season (Rifts.season_on): rifts glow cold blue
+const CRATER_LAND_TINT := Color(0.55, 0.85, 0.35) # the living land round the crater: bright green (GDD "the land comes alive")
+const WARD_COLOUR := Color(1.0, 0.85, 0.35) # Sunna's ward of light
 # How each kind of land looks (index = Terrain.Type)
 const TERRAIN_COLOURS := [Color(0.42, 0.58, 0.32), Color(0.2, 0.4, 0.22), Color(0.58, 0.5, 0.32), Color(0.5, 0.5, 0.53), Color(0.2, 0.36, 0.62), Color(0.45, 0.32, 0.2)]
 
@@ -1585,6 +1587,8 @@ func draw_map() -> void:
 			var pts := HexView2D.hex_points(HexView2D.hex_center(c))
 			var land: int = s.terrain_at(c)
 			var fill: Color = ASH_COLOUR if s.is_ash(c) else TERRAIN_COLOURS[land]
+			if s.is_crater_land(c) and land != Terrain.Type.WATER:
+				fill = fill.lerp(CRATER_LAND_TINT, 0.45) # the land round the crater has come alive
 			var explored := landing or s.player_has_explored(c)
 			if not landing:
 				var land_owner := s.territory_owner(c)
@@ -1615,6 +1619,12 @@ func draw_map() -> void:
 		draw_rift(HexView2D.hex_center(rift))
 	if s.rifts.revealed != NO_CELL and s.player_can_see(s.rifts.revealed) and not player.known_rifts.has(s.rifts.revealed):
 		draw_rift(HexView2D.hex_center(s.rifts.revealed))
+
+	# The crater where Sunna fell: a dark bowl with a glowing rim.
+	if s.crater != NO_CELL and s.player_has_explored(s.crater):
+		var cc := HexView2D.hex_center(s.crater)
+		draw_circle(cc, HexView2D.HEX_SIZE * 0.78, Color(1.0, 0.8, 0.35, 0.35))
+		draw_circle(cc, HexView2D.HEX_SIZE * 0.62, Color(0.16, 0.12, 0.08))
 
 	# Ruins not yet searched, once you've seen them: broken columns.
 	for r in s.ruins:
@@ -1679,7 +1689,13 @@ func draw_map() -> void:
 	if daughter.is_rogue() and s.player_can_see(daughter.pos):
 		var dc := HexView2D.hex_center(daughter.pos)
 		draw_circle(dc, HexView2D.HEX_SIZE * 0.7, Color(1.0, 0.85, 0.3, 0.25))
-		draw_sun(dc, 11.0)
+		draw_sun(dc, 11.0 * k)
+		if daughter.at_crater and daughter.ward > 0:
+			# her ward of light: a ring, and one dot for each hit it can still take
+			draw_arc(dc, HexView2D.HEX_SIZE * 0.9, 0.0, TAU, 32, WARD_COLOUR, 2.0)
+			for i in daughter.ward:
+				var a := -PI / 2 + (i - (daughter.ward - 1) / 2.0) * 0.5
+				draw_circle(dc + Vector2(cos(a), sin(a)) * HexView2D.HEX_SIZE * 0.9, 3.5 * maxf(k, 0.6), WARD_COLOUR)
 
 	# Sköll: a big black circle with fire inside and the swallowed sun at its heart.
 	# After swallowing the Daughter he blazes: bigger, with a glow around him.
@@ -1877,6 +1893,10 @@ func sunna_need() -> String:
 	var s := state
 	var p := s.player
 	var d := s.daughter
+	if d.at_crater:
+		if s.turn < GameSpeed.roots_reach_centre():
+			return "%s fell: roots land turn %d" % [SunDaughter.NAME, GameSpeed.roots_reach_centre()]
+		return "Race to %s (%d%%, ward %d/%d)" % [SunDaughter.NAME, roundi(d.persuade_chance(p) * 100), d.ward, SunDaughter.WARD_HITS]
 	if d.is_rogue():
 		return "%s is alone in the open: find her (%d%%)" % [SunDaughter.NAME, roundi(d.persuade_chance(p) * 100)]
 	if d.holder != p or d.state != SunDaughter.State.SHELTERED:
@@ -1943,6 +1963,11 @@ func sunna_line() -> String:
 		return "Sköll swallowed %s. He is the sun now (Strength %d), but MORTAL: a combined force can kill him." % [SunDaughter.NAME, skoll.strength]
 	if daughter.is_risen():
 		return "%s has RISEN with %s. Sköll is mortal but enraged and hunts her city: it must stand until turn %d." % [SunDaughter.NAME, "you" if daughter.holder == player else "the " + daughter.holder.name, GameSpeed.at(GameState.END_TURN)]
+	if daughter.not_fallen():
+		return "Nobody knows of a new sun yet. Your world died and its sun was eaten: survive."
+	if daughter.at_crater:
+		var when := "The roots reach the middle island on turn %d." % GameSpeed.roots_reach_centre() if s.turn < GameSpeed.roots_reach_centre() else "The roots have landed: race there."
+		return "%s fell as a meteor and waits in the crater on the middle island, belonging to nobody. %s Move a unit next to her, then onto her: your chance %d%% (once a turn). Her ward of light: %s" % [SunDaughter.NAME, when, roundi(daughter.persuade_chance(player) * 100), ward_text()]
 	if daughter.is_rogue():
 		var seen := "" if s.player_can_see(daughter.pos) else " You can't see where she is."
 		return "She is ALONE IN THE OPEN! Move a unit onto her to persuade her (your chance %d%%).%s" % [roundi(daughter.persuade_chance(player) * 100), seen]
@@ -1952,6 +1977,13 @@ func sunna_line() -> String:
 	if daughter.holder == player and player.favour <= SunDaughter.WARN_FAVOUR:
 		note = "UNHAPPY: at Favour %d she leaves." % SunDaughter.LEAVE_FAVOUR
 	return "%s %s. %s Her Favour toward you: %d of %d." % ["You shelter" if daughter.holder == player else "The " + daughter.holder.name + " shelter", SunDaughter.NAME, note, player.favour, SunDaughter.MAX_FAVOUR]
+
+# Her ward of light, for the tooltip and the Sunna panel.
+func ward_text() -> String:
+	var d := state.daughter
+	if d.ward <= 0:
+		return "BROKEN. The next time Sköll reaches her, he swallows her."
+	return "it throws Sköll back to his island %d more %s." % [d.ward, "time" if d.ward == 1 else "times"]
 
 # --- Right edge: the resource column -------------------------------------------------
 func draw_resources(font: Font) -> void:
@@ -2303,7 +2335,11 @@ func hex_tooltip(c: Vector2i) -> Array[String]:
 			var e: Vector2i = s.expected_walker_combat(selected, walker)
 			lines.append("   If your selected unit attacks: it deals about %d and takes about %d (of %d HP)." % [e.x, e.y, selected.hp])
 	if seen and s.daughter.is_rogue() and s.daughter.pos == c:
-		lines.append("%s, alone in the open. Move a unit onto her to persuade her (%d%%)." % [SunDaughter.NAME.capitalize(), roundi(s.daughter.persuade_chance(s.player) * 100)])
+		if s.daughter.at_crater:
+			lines.append("%s waits in the crater, belonging to nobody. Move a unit next to her, then onto her, to win her trust (%d%%; she hears each people once a turn)." % [SunDaughter.NAME, roundi(s.daughter.persuade_chance(s.player) * 100)])
+			lines.append("   Her ward of light: %s" % ward_text())
+		else:
+			lines.append("%s, alone in the open. Move a unit onto her to persuade her (%d%%)." % [SunDaughter.NAME.capitalize(), roundi(s.daughter.persuade_chance(s.player) * 100)])
 	var city := s.city_owner(c)
 	if city != null:
 		var who := "Your city" if city == s.player else "The %s city" % city.name
@@ -2350,7 +2386,12 @@ func hex_tooltip(c: Vector2i) -> Array[String]:
 		if island == IslandMap.SKOLL:
 			lines.append("Sköll's island: dead rock at the edge of the world. His root grows from here to the middle island.")
 		elif island == IslandMap.MIDDLE:
-			lines.append("The middle island: the roots of Yggdrasil reach it on turn %d." % GameSpeed.roots_reach_centre())
+			if c == s.crater:
+				lines.append("The crater where %s fell from a branch of Yggdrasil. Nobody may build here." % SunDaughter.NAME)
+			elif s.is_crater_land(c):
+				lines.append("Living land round the crater: never turns to ash. Any people may found an outpost here, however far from its city (+%d Food)." % GameState.CRATER_FOOD)
+			if s.turn < GameSpeed.roots_reach_centre():
+				lines.append("The middle island: the roots of Yggdrasil reach it on turn %d." % GameSpeed.roots_reach_centre())
 		elif s.root_growing(c):
 			if c in s.skoll_root:
 				lines.append("Sköll's root is growing here: it reaches the middle island on turn %d, and then he crosses." % GameSpeed.skoll_arrival())
@@ -2367,8 +2408,8 @@ func hex_tooltip(c: Vector2i) -> Array[String]:
 			bits.append("%d moves" % Terrain.MOVE_COST[land])
 		if Terrain.DEFENCE[land] > 0:
 			bits.append("+%d defence" % Terrain.DEFENCE[land])
-		if land != Terrain.Type.ROOT:
-			bits.append("outpost +%d Food +%d Industry" % [Terrain.OUTPOST_FOOD[land], Terrain.OUTPOST_INDUSTRY[land]])
+		if land != Terrain.Type.ROOT and c != s.crater:
+			bits.append("outpost +%d Food +%d Industry" % [Terrain.OUTPOST_FOOD[land] + (GameState.CRATER_FOOD if s.is_crater_land(c) else 0), Terrain.OUTPOST_INDUSTRY[land]])
 		if not bits.is_empty():
 			text += ": " + ", ".join(bits)
 	lines.append(text)
