@@ -132,6 +132,25 @@ CLAUDE.md holds the rules for working; this file holds the history.
 - Test lesson: full-game loops that never await a frame must free() each main.tscn; queue_free() kept all 300 games in memory (fine on the small map, out of memory on the island map)
 - Measurements are in CLAUDE.md "Game speeds and the island map"
 
+## The meteor, the crater and the ward (2026-12-04, GDD build step 3)
+
+Built while Nathan slept; the choices below were Claude's where the GDD leaves it open (ask Nathan to confirm):
+- The ward throws Sköll back to HIS ISLAND (he crosses again 2 turns later), not into the void: the race for her keeps going and he stays a visible threat
+- She hears each people once a turn: otherwise a ring of units gets many tries a turn and the first people there always wins
+- AI scouts act as envoys (wait at the root's foot, cross when it lands); spare armies follow
+- The crater and its ring are nobody's territory: an AI outpost beside her closed its borders and the player could never reach her
+- Crater land: outposts allowed however far from your city, +2 Food, never ash (the GDD's "living land")
+- The classic map keeps her choosing at the Landing (all the old balance was tuned on it)
+- No Council at the crater yet (GDD Council 1 is a later step); crater and ward are made in code (no model)
+
+Things learnt:
+- Sköll's old way of hunting a rogue Sunna avoided water, so on the island map he could stand at a coast forever: at the crater he walks over any land, like his city hunt (go_to_crater)
+- He was placed on her hex when he crossed (free_spot_near was used the wrong way round); crater_test checks no unit or Sköll ever stands on her
+- An AI unit walking back to the root's foot after the root had landed wasted turns: the foot is only a target before roots_reach_centre
+- Test traps: a ruins hex can't take an outpost, and a waiting pop-up stops building: answer pop-ups first; a win inside the racer's own move must be counted right after it moves, not after end_turn
+- tests/active_sunna.gd added main.tscn without waiting a frame, so main's _ready (start_crossing) never ran: every AI's Favour stayed 0 and Sunna always chose the player at the Landing. Fixed (it calls start_crossing). Classic map with the fix: Dawn with you 20 of 300, devoured 15, Sköll wins 5 (the old "Dawn 15% for a chasing player" was measured with the bug; on the island map before this step it was 25 of 300)
+- Unsolved: once, results changed when a classic GameState ran first in the same process (some state leaks between games); not found
+
 ## Ideas parked (see CLAUDE.md "Later")
 
 Faction names, the Daughter's name, Crossing text, small-event and ruin text, a choice when you find a rift (e.g. seal it: changes Sköll, ask first), AIs using fog of war to chase a rogue Daughter, AI landing choice, AI-to-AI diplomacy and trading, combat defence bonus, paying an AI to join your war, mini-games, full rifts (Doom-creatures, seasons, underground travel). The old Long Night design (chain, rogues, warbands) is parked in CLAUDE.md "Later".
