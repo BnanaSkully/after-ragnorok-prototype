@@ -151,6 +151,21 @@ Things learnt:
 - tests/active_sunna.gd added main.tscn without waiting a frame, so main's _ready (start_crossing) never ran: every AI's Favour stayed 0 and Sunna always chose the player at the Landing. Fixed (it calls start_crossing). Classic map with the fix: Dawn with you 20 of 300, devoured 15, Sköll wins 5 (the old "Dawn 15% for a chasing player" was measured with the bug; on the island map before this step it was 25 of 300)
 - Unsolved: once, results changed when a classic GameState ran first in the same process (some state leaks between games); not found
 
+## AI goals and personalities (2026-12-04, GDD build step 4)
+
+Built from the GDD's Systems tab ("AI that wants things", the parts marked Decided); the "Proposed, Nathan to confirm" parts (AI-to-AI alliances and deals, counteroffers, fading memories, faking moods) are not built. Claude's choices where the GDD leaves it open (ask Nathan to confirm):
+- The prototype's AI peoples keep their names (Japanese, Celtic, Greek) and get the GDD's leaders: Izanagi, Nuada, Ares, with the traits the GDD gives them. Trait numbers are Claude's
+- Four goals: build up, win Sunna, conquer a people, befriend you. Re-thought every 5 turns (span) or when done. The goal itself is hidden; a rumour says what it set out to do (not for building up, which isn't news)
+- Every war an AI starts comes after a warning of 2 turns (Izanagi, patient, 3), then 50% a turn: never a war out of nowhere. The GDD's "rare, not never" betrayal without warning is under the PROPOSED "facts stay, feelings fade" list, so it isn't built
+- Opinion is Trust x 10 on screen (bar and mood word), Trust underneath unchanged. Messages at every 25-marker crossed, never twice at the same marker in a row. The "Trust +1" in messages stays for now
+- Nathan's 4 Dec rule kept: an ally only sets out against you when its Trust is below 0 (or it starves)
+- Fair play only for Sunna in the open (what the GDD names); the AIs' other knowledge (army sizes, Industry for deals) is as before
+
+Things learnt:
+- The first goal scores had Nuada (honourable) set on conquest half the time, because the army lead counted the same for every leader: the lead now counts through aggression (aggression x (3 + 0.3 x lead)), less honour
+- The mood messages first measured "25 from the last message" in a world where opinion moves in steps of 10, so +50 never spoke after +30. Now: any marker other than the last one spoken at
+- A devoted leader who grants every request and asks you for an oath (recognition) makes Sunna rise: Izanagi's Dawn went up a lot (numbers in CLAUDE.md)
+
 ## Ideas parked (see CLAUDE.md "Later")
 
 Faction names, the Daughter's name, Crossing text, small-event and ruin text, a choice when you find a rift (e.g. seal it: changes Sköll, ask first), AIs using fog of war to chase a rogue Daughter, AI landing choice, AI-to-AI diplomacy and trading, combat defence bonus, paying an AI to join your war, mini-games, full rifts (Doom-creatures, seasons, underground travel). The old Long Night design (chain, rogues, warbands) is parked in CLAUDE.md "Later".
