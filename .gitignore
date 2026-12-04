@@ -10,3 +10,4 @@ concept_art/**/*.mp4
 concept_art/**/*.gif
 concept_art/**/*.zip
 concept_art/characters/skoll/skoll_rigged/
+__pycache__/

@@ -58,6 +58,7 @@ Run a test:
 | deal_test.gd | trading: quotes, trades, gifts (Trust cap), paying for peace, AI trade offers; 300 games |
 | tribute_test.gd | taking cities: tributary, tribute paid, no wars between them, uprisings (AI and you), siege odds, Sköll freeing tributaries; 300 games |
 | border_test.gd | closed borders: who may enter, AIs stay out, crossing declares war, walking out after peace, open borders both ways and expiry, allies/overlords; 300 games: no unit inside closed borders after a turn |
+| music_test.gd | the music (music_manager.gd): the autoload loads, every music file is there, loops loop, the buses exist, set_threat switches, the Crossing fades out before the campaign, stingers don't overlap and dip the music; 30 real games followed turn by turn (stingers per game, threat on what share of turns) |
 | skoll_spawn_test.gd | where Sköll comes out: distance to cities, one rift per city, who he hunts first (fairness) |
 | choices_test.gd | ruins and events: nothing useless offered (Favour at 10), every event option costs something, every event can always be answered |
 | buildings_test.gd | each city building's effect exactly; 300 games: buildings the AIs own and Industry left unspent on turn 15 |
