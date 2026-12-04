@@ -153,6 +153,7 @@ func _initialize() -> void:
 	print("   24 turns holding her: each AI's Trust %s (expect -%d each, the cap)" % [s.relations.map(func(r): return r.trust), SunDaughter.CLAIM_TRUST_MAX])
 	m.queue_free()
 
+	H.use_env_map()
 	# Part 2: full games
 	var n_games: int = H.games(300)
 	var ends := {}; var bad := {}
@@ -203,7 +204,7 @@ func _initialize() -> void:
 		st["returns"] += s.skoll.returns; st["ash"] += s.ash.size(); st["game length"] += s.turn
 		st["rose"] += int(s.daughter.is_risen()); st["rose with you"] += int(s.daughter.risen_with(s.player))
 		st["swallowed"] += int(s.daughter.is_swallowed()); st["requests"] += requests; st["factions devoured"] += s.devoured.size()
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 	print("Part 2, %d games, per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.2f" % [k, st[k] / n_games]))])
 	print("Endings: %s" % ends)
 	print("Impossible states: %s" % (bad if bad.size() > 0 else "none"))

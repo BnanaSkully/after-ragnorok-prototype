@@ -24,4 +24,4 @@ const LIST := {
 }
 
 static func cost(key: String) -> int:
-	return LIST[key]["cost"]
+	return GameSpeed.cost(LIST[key]["cost"])

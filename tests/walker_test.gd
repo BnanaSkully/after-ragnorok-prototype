@@ -138,6 +138,7 @@ func _initialize() -> void:
 	print("6. turn %d: walkers %d, most from one rift %d (at most %d); problems %s" % [s.turn, s.rifts.walkers.size(), most, Rifts.MAX_WALKERS_PER_RIFT, problems(s)])
 	m.queue_free()
 
+	H.use_env_map()
 	# Part 2: whole games, a passive player
 	var n_games: int = H.games(300)
 	var st := {"hordes risen": 0.0, "hordes out on turn 40": 0.0, "walkers out on turn 20": 0.0, "walkers out on turn 40": 0.0, "walkers came out": 0.0, "walkers killed": 0.0, "your Food lost to them": 0.0, "AI Food lost to them (each)": 0.0, "turns one was on your land": 0.0}
@@ -167,7 +168,7 @@ func _initialize() -> void:
 			st["walkers out on turn 40"] += s.rifts.walkers.size()
 			st["hordes out on turn 40"] += s.rifts.walkers.filter(func(x): return x.is_horde()).size()
 		ends[s.end_title] = ends.get(s.end_title, 0) + 1
-		m.queue_free()
+		m.free() # (now: the loop never yields a frame, so queue_free would keep every game in memory)
 		await process_frame
 	print("Part 2, %d games, per game: %s" % [n_games, ", ".join(st.keys().map(func(k): return "%s %.2f" % [k, st[k] / n_games]))])
 	print("Endings: %s" % ends)

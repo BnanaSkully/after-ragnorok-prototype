@@ -166,7 +166,7 @@ func judge_feeding(starved: bool) -> String:
 		change_favour(holder, STARVING_FAVOUR)
 		return "%s saw %s people starve. Her Favour %+d." % [NAME.capitalize(), whose(holder), STARVING_FAVOUR]
 	fed_turns += 1
-	if fed_turns % FED_TURNS_PER_FAVOUR == 0 and holder.favour < FED_FAVOUR_CAP:
+	if fed_turns % GameSpeed.span(FED_TURNS_PER_FAVOUR) == 0 and holder.favour < FED_FAVOUR_CAP:
 		change_favour(holder, 1)
 		return "%s is content: %s people have been fed for %d turns. Her Favour +1." % [NAME.capitalize(), whose(holder), fed_turns]
 	return ""

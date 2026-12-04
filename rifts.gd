@@ -74,27 +74,27 @@ static func season_title() -> String:
 
 # Is the season on during this turn?
 static func season_on(turn: int) -> bool:
-	return turn >= SEASON_FIRST and (turn - SEASON_FIRST) % SEASON_EVERY < SEASON_LENGTH
+	return turn >= GameSpeed.at(SEASON_FIRST) and (turn - GameSpeed.at(SEASON_FIRST)) % GameSpeed.span(SEASON_EVERY) < GameSpeed.span(SEASON_LENGTH)
 
 # Turns of the season left, counting this one (0 if it isn't on).
 static func season_left(turn: int) -> int:
 	if not season_on(turn):
 		return 0
-	return SEASON_LENGTH - (turn - SEASON_FIRST) % SEASON_EVERY
+	return GameSpeed.span(SEASON_LENGTH) - (turn - GameSpeed.at(SEASON_FIRST)) % GameSpeed.span(SEASON_EVERY)
 
 # The first turn of the next season after this turn.
 static func next_season(turn: int) -> int:
-	if turn < SEASON_FIRST:
-		return SEASON_FIRST
+	if turn < GameSpeed.at(SEASON_FIRST):
+		return GameSpeed.at(SEASON_FIRST)
 	@warning_ignore("integer_division")
-	return SEASON_FIRST + ((turn - SEASON_FIRST) / SEASON_EVERY + 1) * SEASON_EVERY
+	return GameSpeed.at(SEASON_FIRST) + ((turn - GameSpeed.at(SEASON_FIRST)) / GameSpeed.span(SEASON_EVERY) + 1) * GameSpeed.span(SEASON_EVERY)
 
 # The season's messages for the turn just begun: a warning the turn before,
 # then when it starts and when it ends.
 func announce_season() -> void:
 	var t: int = game.turn
 	if season_on(t) and not season_on(t - 1):
-		game.add_message("%s has begun: the roots of Yggdrasil stir and the rifts glow (%d turns)." % [season_title(), SEASON_LENGTH])
+		game.add_message("%s has begun: the roots of Yggdrasil stir and the rifts glow (%d turns)." % [season_title(), GameSpeed.span(SEASON_LENGTH)])
 	elif season_on(t - 1) and not season_on(t):
 		game.add_message("%s has passed: the rifts sleep until turn %d." % [season_title(), next_season(t)])
 	elif season_on(t + 1):
@@ -243,6 +243,8 @@ func spot_ok(c: Vector2i, f: Faction, reach: int) -> bool:
 	var d := HexMap.hex_distance(c, f.city_pos)
 	if d < MIN_CITY_DISTANCE or d > reach or not game.passable(c) or c in cells or game.outpost_owner(c) != null:
 		return false
+	if game.map_type == GameState.MapType.ISLANDS and (game.island_of.get(c, -1) != game.island_of.get(f.city_pos, -2) or game.terrain_at(c) == Terrain.Type.ROOT):
+		return false # on the island map, each city's rift tears open on its own island
 	for other in game.factions:
 		if other != f and other.is_alive() and HexMap.hex_distance(c, other.city_pos) < MIN_CITY_DISTANCE:
 			return false

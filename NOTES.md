@@ -130,6 +130,13 @@ CLAUDE.md holds the rules for working; this file holds the history.
 - Choices made: the game has no signals, so MusicManager.follow(state) reads the state after every refresh and compares it with last time (wars, tributaries, devoured, Sköll in, Sunna risen/swallowed, wolf slain, game over). "Near the player's land" = Sköll loose and hunting your city, or within 3 hexes of your city or an outpost (NEAR_LAND). Every time he comes through a rift counts as "arriving" (roll_finale), so about 4 finales a game, mostly his returns
 - Headless runs play nothing (MusicManager.silent): a stream still playing when Godot quits is reported as leaked ("ObjectDB instances leaked"), and a stop needs the audio thread to run once before quitting. The window's close request stops everything first
 - main.gd can't name the autoload directly: --check-only doesn't load autoloads, so it looks it up at /root/MusicManager
+## Game speeds and the island map (2026-12-03, GDD build step 2)
+
+- Built overnight while Nathan slept, from the GDD (build order step 2). Read CLAUDE.md, NOTES.md and every GDD tab first
+- Choices Claude made where the GDD left them open (to show Nathan): costs and recurring gaps scale x2 / x3 (PACE), beats x4 / x6 (like Civ's speeds); Short on the classic map keeps the prototype's calendar, only the island map follows the GDD beats; no root bridge across the top (Sköll's side); Sköll's first crossing hunts a random city (scent-weighted); 12 ruins on the bigger map; a real game starts on the island map at Short (Normal has too little to do until steps 3-4); the classic map stays as a Settings option and every test's default, so the old numbers can still be compared
+- Bug learnt: the first root-path walk stepped to the neighbour nearest its target, and when another island stood in the way it could zig-zag forever, filling memory. It now never steps back over itself and gives up after COLS + ROWS hexes; checks_pass then rejects the map
+- Test lesson: full-game loops that never await a frame must free() each main.tscn; queue_free() kept all 300 games in memory (fine on the small map, out of memory on the island map)
+- Measurements are in CLAUDE.md "Game speeds and the island map"
 
 ## Ideas parked (see CLAUDE.md "Later")
 
