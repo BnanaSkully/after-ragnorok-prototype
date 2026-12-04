@@ -378,6 +378,191 @@ def dead_land():
     export('dead_land')
 
 
+# --- board props: shores and the board's edge ------------------------------------------
+# Props are sized in hex units like the tiles. Shore pieces stand on the water
+# (base at y = 0 = the water line) against a land tile's side: they run along X and
+# face -Y in Blender (+Z in Godot, out over the water).
+
+def tex_material(name, path, rough=0.9, tint=None):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = image(path)
+    if tint:
+        mix = nt.nodes.new('ShaderNodeMix')
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1.0
+        nt.links.new(t.outputs['Color'], mix.inputs['A'])
+        mix.inputs['B'].default_value = tint
+        nt.links.new(mix.outputs['Result'], b.inputs['Base Color'])
+    else:
+        nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = rough
+    return m
+
+
+def flat_material(name, colour, rough=0.9):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = colour
+    b.inputs['Roughness'].default_value = rough
+    return m
+
+
+def box_uv(o, size=1.0):
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.cube_project(cube_size=size)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def column(rng, x, y, r, top, bottom, side_mat, top_mat):
+    """A basalt column: a slightly uneven hex prism with a tilted top."""
+    bm = bmesh.new()
+    lo, hi = [], []
+    tilt = Vector((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15)))
+    turn = rng.uniform(0, math.tau)
+    for i in range(6):
+        a = turn + math.tau * i / 6
+        rr = r * rng.uniform(0.9, 1.05)
+        px, py = math.cos(a) * rr, math.sin(a) * rr
+        lo.append(bm.verts.new((x + px, y + py, bottom)))
+        hi.append(bm.verts.new((x + px, y + py, top + tilt.x * px * 3 + tilt.y * py * 3)))
+    for i in range(6):
+        j = (i + 1) % 6
+        bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bm.faces.new(list(reversed(lo)))
+    topf = bm.faces.new(hi)
+    me = bpy.data.meshes.new('Column')
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(side_mat)
+    me.materials.append(top_mat)
+    me.polygons[-1].material_index = 1
+    o = bpy.data.objects.new('Column', me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def join(objs, name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    o = bpy.context.active_object
+    o.name = name
+    return o
+
+
+def reeds(rng, x, y, count, mat):
+    """A clump of reeds: thin three-sided blades leaning out a little."""
+    bm = bmesh.new()
+    for k in range(count):
+        bx, by = x + rng.uniform(-0.05, 0.05), y + rng.uniform(-0.04, 0.04)
+        h = rng.uniform(0.2, 0.34)
+        w = 0.012
+        lean = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.05, 0.0), 0))
+        base = [bm.verts.new((bx + math.cos(a) * w, by + math.sin(a) * w, -0.02)) for a in (0, 2.1, 4.2)]
+        tip = bm.verts.new((bx + lean.x, by + lean.y, h))
+        for i in range(3):
+            bm.faces.new((base[i], base[(i + 1) % 3], tip))
+    me = bpy.data.meshes.new('Reeds')
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    o = bpy.data.objects.new('Reeds', me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def shore(name, seed, with_reeds):
+    fresh()
+    rng = random.Random(seed)
+    basalt = os.path.join(REPO, 'concept_art/terrain/Basalt Cliff Face.png')
+    side = tex_material('Shore rock', basalt, tint=(1.3, 1.3, 1.35, 1))
+    top = tex_material('Shore rock top', os.path.join(REPO, 'concept_art/terrain/Cracked Frost-Dusted Basalt Texture.png'), tint=(1.2, 1.22, 1.15, 1))
+    reed = flat_material('Reed', (0.38, 0.37, 0.16, 1))
+    cols = []
+    x = -0.38
+    while x < 0.38:
+        r = rng.uniform(0.06, 0.1)
+        cols.append(column(rng, x, rng.uniform(-0.08, 0.02), r, rng.uniform(0.05, 0.2), -0.12, side, top))
+        if rng.random() < 0.35:   # a second, lower one in front
+            cols.append(column(rng, x + rng.uniform(-0.03, 0.03), rng.uniform(-0.15, -0.09), r * 0.7, rng.uniform(-0.01, 0.06), -0.12, side, top))
+        x += r * 2 + rng.uniform(0.02, 0.12)
+    o = join(cols, 'Shore rocks')
+    box_uv(o, 0.6)
+    if with_reeds:
+        for k in range(rng.randint(2, 3)):
+            reeds(rng, rng.uniform(-0.35, 0.35), rng.uniform(-0.14, -0.05), rng.randint(7, 12), reed)
+    export(name)
+
+
+def edge_cliff(name, seed):
+    """A chunk of the board's edge: basalt columns that fall away into the void.
+    Covers about one hex (pointy-top, 1.0 apart); tops at or under the tiles' ground."""
+    fresh()
+    rng = random.Random(seed)
+    side = tex_material('Edge basalt', os.path.join(REPO, 'concept_art/terrain/Rugged Columnar Basalt Cliff Face.png'), tint=(0.55, 0.57, 0.62, 1))
+    top = tex_material('Edge top', os.path.join(REPO, 'concept_art/terrain/Cracked Frost-Dusted Basalt Texture.png'), tint=(0.5, 0.52, 0.5, 1))
+    cols, taken = [], []
+    for k in range(60):
+        spot = random_spot(rng, 0.0, 1.0, 0.0)
+        r = rng.uniform(0.17, 0.28)
+        if any((Vector(spot) - Vector(t[:2])).length < (r + t[2]) * 0.95 for t in taken):
+            continue
+        taken.append((spot[0], spot[1], r))
+        top_z = rng.uniform(-0.08, 0.34)
+        cols.append(column(rng, spot[0], spot[1], r, top_z, top_z - rng.uniform(1.6, 2.6), side, top))
+    o = join(cols, 'Edge cliff')
+    box_uv(o, 0.8)
+    export(name)
+
+
+def ridge(name, seed, length, height):
+    """A far mountain range for the backdrop: a row of rough peaks, dark rock and
+    dull snow on top. Seen only from far away, so plain colours, no textures."""
+    fresh()
+    rng = random.Random(seed)
+    rock = flat_material('Far rock', (0.07, 0.08, 0.1, 1), 1.0)
+    snow = flat_material('Far snow', (0.32, 0.34, 0.38, 1), 1.0)
+    peaks = []
+    x = -length / 2
+    while x < length / 2:
+        h = height * rng.uniform(0.45, 1.0)
+        r = h * rng.uniform(0.7, 1.1)
+        bpy.ops.mesh.primitive_cone_add(vertices=rng.randint(5, 7), radius1=r, depth=h, location=(x, rng.uniform(-0.6, 0.6), h / 2 - 0.3))
+        c = bpy.context.active_object
+        c.rotation_euler.z = rng.uniform(0, math.tau)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.subdivide(number_cuts=2)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        for v in c.data.vertices:
+            n = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))) * r * 0.12
+            v.co += n
+        peaks.append(c)
+        x += r * rng.uniform(0.8, 1.3)
+    o = join(peaks, 'Ridge')
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    o.data.materials.clear()
+    o.data.materials.append(rock)
+    o.data.materials.append(snow)
+    top = max(v.co.z for v in o.data.vertices)
+    for p in o.data.polygons:
+        z = sum(o.data.vertices[i].co.z for i in p.vertices) / len(p.vertices)
+        p.material_index = 1 if (z > top * 0.62 and p.normal.z > 0.35) else 0
+        p.use_smooth = False
+    export(name)
+
+
 JOBS = {
     'hills_living': hills_living,
     'plains_living_b': lambda: plains_variant('plains_living', 'plains_living_b', 11, 0),
@@ -389,6 +574,13 @@ JOBS = {
     'forest_b': lambda: forest_variant('forest', 'forest_b', 13, 16, (2.5, 0.3)),
     'forest_c': lambda: forest_variant('forest', 'forest_c', 17, 12, None, 1),
     'dead_land': dead_land,
+    'shore_rocks_a': lambda: shore('shore_rocks_a', 101, True),
+    'shore_rocks_b': lambda: shore('shore_rocks_b', 102, False),
+    'shore_rocks_c': lambda: shore('shore_rocks_c', 103, True),
+    'edge_cliff_a': lambda: edge_cliff('edge_cliff_a', 201),
+    'edge_cliff_b': lambda: edge_cliff('edge_cliff_b', 202),
+    'far_ridge_a': lambda: ridge('far_ridge_a', 301, 10.0, 3.2),
+    'far_ridge_b': lambda: ridge('far_ridge_b', 302, 8.0, 4.2),
 }
 for k, f in JOBS.items():
     if ONLY is None or k in ONLY:
