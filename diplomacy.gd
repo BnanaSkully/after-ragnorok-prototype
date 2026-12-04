@@ -59,6 +59,7 @@ const RIVAL_BORDERS_TRUST := 1 # an AI offers open borders itself at this Trust 
 const RIVAL_OFFER_CHANCE := 0.15 # chance each turn that it proposes or demands something (per faction; with 3 AIs about 1 turn in 3 has an offer)
 const RIVAL_DEMAND_GAP := 3 # it makes demands when its army is this much stronger
 const RIVAL_BREAK_GAP := 4 # it may break an oath when its army is this much stronger...
+const RIVAL_BREAK_TRUST := 0 # ...but only if its Trust is below this (Nathan, 4 Dec: an ally that trusts you stays loyal)
 const RIVAL_BREAK_CHANCE := 0.25 # ...or when starving, with this chance each turn
 const TRUST_ACCEPTED_THEIR_OATH := 1
 const TRUST_REFUSED_THEIR_OATH := -1
@@ -424,7 +425,7 @@ func new_turn() -> void:
 
 # --- The rival's own diplomacy ------------------------------------------------
 # Called at the start of the rival's turn, before its units move: it may
-# declare war on the player. An ally only betrays you when it's much stronger
+# declare war on the player. An ally only betrays you when it distrusts you (Trust below RIVAL_BREAK_TRUST) and is much stronger,
 # or starving; anyone else also when it hates you (Trust -5 or less). Never
 # during a truce. Its units can attack at once.
 func rival_consider_war() -> void:
@@ -437,8 +438,8 @@ func rival_consider_war() -> void:
 	var starving: bool = rival.food <= 0 and game.food_change(rival) < 0
 	var why := ""
 	if pact_active():
-		if gap >= RIVAL_BREAK_GAP:
-			why = "their army outgrew yours"
+		if gap >= RIVAL_BREAK_GAP and trust < RIVAL_BREAK_TRUST:
+			why = "their army outgrew yours and they distrust you"
 		elif starving:
 			why = "they were starving"
 		if why != "" and randf() < RIVAL_BREAK_CHANCE:
