@@ -28,9 +28,24 @@ const HEX_RADIUS := 1.0
 # (the rest of a hex is the gap between tiles), base at y = 0, ground at MODEL_GROUND.
 const TILE_MODELS := {
 	Terrain.Type.PLAINS: "plains", Terrain.Type.FOREST: "forest", Terrain.Type.HILLS: "hills",
-	"plains_living": "plains_living", "forest_living": "forest_living",
-	"settlement": "settlement", "ruins": "ruins", "rift": "rift",
+	"plains_living": "plains_living", "forest_living": "forest_living", "hills_living": "hills_living",
+	"settlement": "settlement", "ruins": "ruins", "rift": "rift", "dead_land": "dead_land",
+	# other layouts of the same land (the terrain tile kit), so the map doesn't look tiled
+	"plains_b": "plains_b", "plains_c": "plains_c", "forest_b": "forest_b", "forest_c": "forest_c",
+	"plains_living_b": "plains_living_b", "plains_living_c": "plains_living_c",
+	"forest_living_b": "forest_living_b", "forest_living_c": "forest_living_c",
 }
+# Each hex picks one of these layouts by its position (the hex's "variant", 0-2), so a
+# hex always shows the same one. A layout whose file is missing falls back to the first.
+const TILE_LAYOUTS := {
+	Terrain.Type.PLAINS: [Terrain.Type.PLAINS, "plains_b", "plains_c"],
+	Terrain.Type.FOREST: [Terrain.Type.FOREST, "forest_b", "forest_c"],
+	"plains_living": ["plains_living", "plains_living_b", "plains_living_c"],
+	"forest_living": ["forest_living", "forest_living_b", "forest_living_c"],
+}
+# The ashen look (plains, forest and hills near ash or a known rift): tinted warm charcoal.
+const ASHEN_KEYS := [Terrain.Type.PLAINS, Terrain.Type.FOREST, Terrain.Type.HILLS,
+	"plains_b", "plains_c", "forest_b", "forest_c"]
 const TILE_MODEL_PATH := "res://assets/models/tiles/%s.glb"
 # Mountains are built from peak props on a plain basalt hex base, so neighbouring
 # mountain hexes join into ranges (see make_mountain). Peaks: base at y = 0, sized in hex units.
@@ -57,10 +72,9 @@ const TILE_MODEL_RADIUS := 0.98 # made for hexes 1.0 apart (centre to corner), s
 # ASHEN_RIFT_RANGE of a rift the PLAYER has found (Faction.known_rifts only, so the
 # ground never gives away a hidden rift).
 const ASHEN_RIFT_RANGE := 2
-const LIVING_MODELS := {Terrain.Type.PLAINS: "plains_living", Terrain.Type.FOREST: "forest_living"}
+const LIVING_MODELS := {Terrain.Type.PLAINS: "plains_living", Terrain.Type.FOREST: "forest_living", Terrain.Type.HILLS: "hills_living"}
 const DEAD_LAND_TINT := Color(0.62, 0.6, 0.6) # dead land (under ash) is the ashen look, greyed further
 const ASH_TINT := Color(0.6, 0.52, 0.42) # the ashen plains and forest: warm charcoal, not icy (Nathan, v13)
-const HILLS_TINT := Color(0.6, 0.8, 0.4) # hills toward the plains' green: grassy hills with rock, not ash
 # The grass tufts in the tile files carry no colour (Blender's colour didn't export), so
 # they showed pure white ("glints"). Painted here until the files carry their own colour.
 const TUFT_VISIBLE_DISTANCE := 15.0 # grass tufts are hidden beyond this camera distance (they shimmered far away)
@@ -209,7 +223,8 @@ func hex_top(cell: Vector2i) -> float:
 
 # Which tile a hex shows: "unseen", a city ("settlement"), unsearched ruins, a rift you
 # have found, or its land (a Terrain.Type; plains and forest away from ash and known
-# rifts show their living look instead, see is_ashen). Dead land shows the ashen look.
+# rifts show their living look instead, see is_ashen; each in one of its layouts, see
+# layout_of). Dead land (under ash) shows the dead_land tile.
 func tile_key(c: Vector2i) -> Variant:
 	var s := state
 	if not hex_is_explored(c):
@@ -226,9 +241,20 @@ func tile_key(c: Vector2i) -> Variant:
 	var land := s.terrain_at(c)
 	if land == Terrain.Type.MOUNTAINS and basalt_base != null:
 		return mountain_key(c)
+	if s.phase != GameState.Phase.LANDING and s.is_ash(c) and tile_scenes.has("dead_land"):
+		return "dead_land" # dead land: burnt ground, charred stumps, embers in the cracks
+	var key: Variant = land
 	if LIVING_MODELS.has(land) and not is_ashen(c):
-		return LIVING_MODELS[land]
-	return land
+		key = LIVING_MODELS[land]
+	return layout_of(c, key)
+
+# One of the land's layouts (TILE_LAYOUTS), picked by the hex's variant.
+func layout_of(c: Vector2i, key: Variant) -> Variant:
+	if not TILE_LAYOUTS.has(key) or not hexes.has(c):
+		return key
+	var layouts: Array = TILE_LAYOUTS[key]
+	var pick: Variant = layouts[int(hexes[c].get_meta("variant", 0)) % layouts.size()]
+	return pick if tile_scenes.has(pick) else key
 
 # A mountain hex's look depends on its mountain neighbours (only ones the player has
 # seen, so the shape of a range never gives away unexplored land): "mountain" alone,
@@ -467,11 +493,9 @@ func update_board() -> void:
 			var land_owner := s.territory_owner(c)
 			if land_owner != null:
 				tint = tint.lerp(territory_colour_of.call(land_owner), 0.45)
-		if key is int and LIVING_MODELS.has(key):
+		if ASHEN_KEYS.has(key):
 			tint = tint * ASH_TINT # the ashen look
-		elif key is int and key == Terrain.Type.HILLS:
-			tint = tint * HILLS_TINT
-		if not landing and s.is_ash(c):
+		if not landing and s.is_ash(c) and not (key is String and key == "dead_land"):
 			tint = tint * DEAD_LAND_TINT
 		if dark:
 			tint = tint.darkened(0.7)
