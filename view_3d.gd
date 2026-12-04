@@ -34,6 +34,7 @@ const TILE_MODELS := {
 	"plains_b": "plains_b", "plains_c": "plains_c", "forest_b": "forest_b", "forest_c": "forest_c",
 	"plains_living_b": "plains_living_b", "plains_living_c": "plains_living_c",
 	"forest_living_b": "forest_living_b", "forest_living_c": "forest_living_c",
+	"settlement_jp": "settlement_jp",
 }
 # Each hex picks one of these layouts by its position (the hex's "variant", 0-2), so a
 # hex always shows the same one. A layout whose file is missing falls back to the first.
@@ -99,6 +100,18 @@ const MODEL_GROUND := 0.39 # how high the ground is on the models (units and ban
 const CITY_UNIT_OFFSET := Vector3(0.0, 0, 0.92) # a unit in its city stands in front of the longhouse, toward the camera, clear of its wall and ring (0.5 hid it inside, 0.78 overlapped the wall; the hex corner is at 0.98)
 const WARRIOR := preload("res://assets/models/units/warrior.glb")
 const SCOUT := preload("res://assets/models/units/scout.glb")
+# Each people's own look (Nathan's Meshy models): city tile, army, scout and outpost.
+# A people missing here, or a part it has no model for yet, uses the Norse models above.
+# The outpost's "scale" and "turn" fit it in the back of the hex like the Norse one.
+const FACTION_LOOKS := {
+	"Japanese": {
+		"settlement": "settlement_jp",
+		"army": preload("res://assets/models/units/samurai_jp.glb"),
+		"scout": preload("res://assets/models/units/archer_jp.glb"), # the archer stands in until the scout is modelled
+		"outpost": preload("res://assets/models/props/outpost_jp.glb"),
+		"outpost_scale": 0.5, "outpost_turn": PI / 2.0,
+	},
+}
 const UNIT_BAND_SHADER := preload("res://assets/shaders/unit_band.gdshader")
 const SKOLL_GLOW_SHADER := preload("res://assets/shaders/skoll_glow.gdshader") # his orange glow, shifted toward gold
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
@@ -250,7 +263,8 @@ func tile_key(c: Vector2i) -> Variant:
 	if s.phase != GameState.Phase.LANDING:
 		for f in s.factions:
 			if f.city_pos == c:
-				return "settlement"
+				var own: String = FACTION_LOOKS.get(f.name, {}).get("settlement", "settlement")
+				return own if tile_scenes.has(own) else "settlement"
 		for r in s.ruins:
 			if r["cell"] == c and not r["taken"]:
 				return "ruins"
@@ -320,7 +334,7 @@ func build_meshes() -> void:
 		if ResourceLoader.exists(PROP_PATH % n):
 			shore_scenes.append(load(PROP_PATH % n))
 	for key in tile_scenes:
-		if not key is String or not key in ["settlement", "rift"]:
+		if not key is String or not (key == "rift" or key.begins_with("settlement")):
 			stand_heights[key] = centre_height(tile_scenes[key])
 	city_mesh = BoxMesh.new()
 	city_mesh.size = Vector3(0.2, 0.26, 0.02)
@@ -956,10 +970,16 @@ func update_cities() -> void:
 				continue
 			known[c] = true
 			var model: Node3D = outpost_models.get(c)
+			var look: Dictionary = FACTION_LOOKS.get(f.name, {})
+			var scene: PackedScene = look.get("outpost", OUTPOST)
+			if model != null and model.get_meta("scene") != scene:
+				model.queue_free() # taken over by another people
+				model = null
 			if model == null:
-				model = OUTPOST.instantiate()
-				model.scale = Vector3.ONE * HEX_RADIUS
-				model.rotation.y = PI # its door toward the middle of the hex
+				model = scene.instantiate()
+				model.set_meta("scene", scene)
+				model.scale = Vector3.ONE * HEX_RADIUS * look.get("outpost_scale", 1.0)
+				model.rotation.y = PI + look.get("outpost_turn", 0.0) # its door toward the middle of the hex
 				add_child(model)
 				outpost_models[c] = model
 			var base := cell_position(c) + OUTPOST_OFFSET * HEX_RADIUS
@@ -1006,10 +1026,11 @@ func update_units(delta: float) -> void:
 				continue # hidden by fog of war
 			seen[u] = true
 			var fig: Node3D = figures.get(u)
-			if fig == null or fig.get_meta("scout") != u.is_scout():
+			var scene := unit_scene(f, u.is_scout())
+			if fig == null or fig.get_meta("scene") != scene:
 				if fig != null:
 					fig.queue_free()
-				fig = make_figure(u.is_scout())
+				fig = make_figure(scene)
 				figures[u] = fig
 			var col: Color = colour_of.call(f)
 			if f == state.player and u.moves <= 0:
@@ -1078,10 +1099,17 @@ func make_walker_figure() -> Node3D:
 	add_child(fig)
 	return fig
 
-func make_figure(is_scout: bool) -> Node3D:
-	var fig: Node3D = (SCOUT if is_scout else WARRIOR).instantiate()
+# The model a unit shows: its people's own (FACTION_LOOKS), else the Norse one.
+func unit_scene(f: Faction, is_scout: bool) -> PackedScene:
+	var look: Dictionary = FACTION_LOOKS.get(f.name, {})
+	if is_scout:
+		return look.get("scout", SCOUT)
+	return look.get("army", WARRIOR)
+
+func make_figure(scene: PackedScene) -> Node3D:
+	var fig: Node3D = scene.instantiate()
 	fig.scale = Vector3.ONE * UNIT_HEIGHT / UNIT_MODEL_HEIGHT
-	fig.set_meta("scout", is_scout)
+	fig.set_meta("scene", scene)
 	fig.set_meta("cell", NO_CELL)
 	fig.set_meta("walk", 0.0)
 	var anim: AnimationPlayer = fig.find_child("AnimationPlayer", true, false)
