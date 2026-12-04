@@ -102,7 +102,7 @@ var seen_messages: Array[String] = [] # state.messages as last seen (to spot new
 var seen_messages_ref: Array = [] # ...and which array that was (the rules sometimes replace it)
 var new_game_armed := false # Settings: the first click on "New game" only asks again
 var view_chosen := false # the remembered view (3D by default) was applied at the Landing
-const SETTINGS_FILE := "user://settings.cfg" # remembered between games: the view (3D or 2D)
+const SETTINGS_FILE := "user://settings.cfg" # remembered between games: the view (3D or 2D), music volume (MusicManager reads it too)
 
 # Buttons and panels
 var hud: Control # holds every HUD control, so the Crossing can hide them all at once
@@ -135,6 +135,7 @@ var sunna_requests: Label
 var chronicle_label: Label
 var chronicle_scroll: ScrollContainer
 var new_game_button: Button
+var music_slider: HSlider # Settings: music volume (MusicManager)
 var map_button: Button # the map for the next game (Islands or Classic), remembered in SETTINGS_FILE
 var speed_button: Button # the game speed for the next game (Short, Normal, Long), remembered too
 const MAP_KEYS := ["classic", "islands"] # index = GameState.MapType
@@ -198,6 +199,7 @@ func _ready() -> void:
 		panel.add_theme_stylebox_override("panel", frame_style(PANEL_FRAME_SCALE, 40.0))
 	for heading in [offer_heading, choice_heading, deal_heading]:
 		heading.add_theme_font_override("font", title_font)
+	# TODO (music): there is no main menu yet; when one exists it calls MusicManager.play_menu().
 	state.start_crossing()
 	refresh()
 
@@ -701,6 +703,23 @@ func build_settings_panel() -> void:
 	map_button = panel_button("", next_map, box)
 	speed_button = panel_button("", next_speed, box)
 	new_game_button = panel_button("New game", on_new_game, box)
+	var music_row := HBoxContainer.new()
+	box.add_child(music_row)
+	var music_label := text_label(14, TEXT, false)
+	music_label.text = "Music"
+	music_label.custom_minimum_size = Vector2(70, 0)
+	music_row.add_child(music_label)
+	music_slider = HSlider.new()
+	music_slider.min_value = 0.0
+	music_slider.max_value = 1.0
+	music_slider.step = 0.05
+	music_slider.value = music().volume if music() != null else 1.0
+	music_slider.focus_mode = Control.FOCUS_NONE
+	music_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	music_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	music_slider.tooltip_text = "Music volume (remembered for your next game)."
+	music_slider.value_changed.connect(on_music_volume)
+	music_row.add_child(music_slider)
 	var help := text_label(13, Color(0.8, 0.78, 0.7))
 	help.text = "V also switches the view (remembered for your next game; 2D is lighter on slow phones).\nIn 3D: drag (or WASD, or one finger) to move, the wheel or a pinch to zoom.\nHover anything to see what it is; on a phone, press and hold."
 	box.add_child(help)
@@ -708,6 +727,20 @@ func build_settings_panel() -> void:
 	credits.text = "Credits. Icons: game-icons.net (Lorc, Delapouite and others), CC BY 3.0. Font: Cinzel, SIL Open Font License. UI art: Nathan."
 	box.add_child(credits)
 
+# The music volume slider: the Music and Stingers buses (MusicManager), remembered.
+func on_music_volume(v: float) -> void:
+	if music() != null:
+		music().set_music_volume(v)
+	if is_real_game():
+		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS_FILE)
+		cfg.set_value("audio", "music", v)
+		cfg.save(SETTINGS_FILE)
+
+# The MusicManager autoload (music_manager.gd), looked up by path so this script
+# still compiles where autoloads aren't loaded (--check-only).
+func music() -> Node:
+	return get_node_or_null("/root/MusicManager") if is_inside_tree() else null
 # The map and speed for the next game: read from SETTINGS_FILE when the game
 # starts (Islands and Short unless changed; tests keep GameState's defaults, the
 # classic map), changed in Settings, used from the next New game.
@@ -817,6 +850,8 @@ func refresh() -> void:
 			toggle_3d() # 3D is the default view; Settings (or V) switches, and it's remembered
 			return
 	capture_messages()
+	if is_real_game() and music() != null:
+		music().follow(state) # the music reads the state: Crossing, campaign, Sköll's threat, stingers
 	show_popup()
 	for key in panels:
 		panels[key].visible = key == open_panel and not crossing
@@ -1672,8 +1707,8 @@ func draw_map() -> void:
 	# Rift Walkers you can see: a dark knot of roots with a cold blue rim.
 	for w in s.rifts.walkers:
 		if s.player_can_see(w.pos):
-			draw_walker(HexView2D.hex_center(w.pos))
-			draw_hp_bar(HexView2D.hex_center(w.pos) + Vector2(0, HexView2D.HEX_SIZE * 0.62), roundi(float(w.hp) / RiftWalker.MAX_HP * Unit.MAX_HP))
+			draw_walker(HexView2D.hex_center(w.pos), w.is_horde())
+			draw_hp_bar(HexView2D.hex_center(w.pos) + Vector2(0, HexView2D.HEX_SIZE * 0.62), roundi(float(w.hp) / w.max_hp * Unit.MAX_HP))
 
 	# The Sun's Daughter alone in the open: a bright sun on her hex.
 	if daughter.is_rogue() and s.player_can_see(daughter.pos):
@@ -2292,8 +2327,9 @@ func hex_tooltip(c: Vector2i) -> Array[String]:
 			lines.append("   If your selected unit attacks: it deals about %d and takes about %d (of %d HP)." % [e.x, e.y, selected.hp])
 	var walker: RiftWalker = s.rifts.walker_at(c)
 	if walker != null and seen:
-		var line := "A Rift Walker, out of the roots of Yggdrasil: HP %d/%d, Strength %d" % [walker.hp, RiftWalker.MAX_HP, RiftWalker.STRENGTH]
-		if s.walker_defence(walker) != RiftWalker.STRENGTH:
+		var what := "A skeleton horde, the dead risen near a rift" if walker.is_horde() else "A brood, Yggdrasil's rogue army"
+		var line := "%s: HP %d/%d, Strength %d" % [what, walker.hp, walker.max_hp, walker.strength]
+		if s.walker_defence(walker) != walker.strength:
 			line += ", defends at %d here" % s.walker_defence(walker)
 		lines.append(line)
 		var land_owner := s.territory_owner(c)
@@ -2383,8 +2419,17 @@ func draw_hp_bar(at: Vector2, hp: int) -> void:
 	draw_rect(Rect2(at - Vector2(w / 2, 0), Vector2(w * frac, 3)), col)
 
 # A Rift Walker: a dark knot of roots with a cold blue rim (the season's colour).
-func draw_walker(c: Vector2) -> void:
+func draw_walker(c: Vector2, horde := false) -> void:
 	var r := HexView2D.HEX_SIZE * 0.5
+	if horde: # a skeleton horde: a pale skull on a blue rim
+		var bone := Color(0.88, 0.85, 0.76)
+		draw_circle(c, r + 2.0, SEASON_COLOUR)
+		draw_circle(c, r, Color(0.1, 0.1, 0.12))
+		draw_circle(c + Vector2(0, -2), r * 0.55, bone)
+		draw_rect(Rect2(c + Vector2(-r * 0.3, r * 0.15), Vector2(r * 0.6, r * 0.35)), bone)
+		draw_circle(c + Vector2(-r * 0.22, -3), r * 0.14, Color(0.1, 0.1, 0.12))
+		draw_circle(c + Vector2(r * 0.22, -3), r * 0.14, Color(0.1, 0.1, 0.12))
+		return
 	draw_circle(c, r + 2.0, SEASON_COLOUR)
 	draw_circle(c, r, Color(0.08, 0.1, 0.16))
 	for i in 3: # three roots twisting out from the middle
