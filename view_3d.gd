@@ -175,6 +175,11 @@ const PAN_SPEED := 0.9 # map units a second, per unit of zoom distance
 
 # Never-seen hexes, as in the 2D view
 const UNSEEN_COLOUR := Color(0.03, 0.03, 0.04)
+# Never-seen hexes are a bank of dark drifting mist (fog_of_war.gdshader) rather than
+# black blocks (Nathan, 5 Dec: "fog still showing as black tiles"). Each block is drawn a
+# little wider than its hex so the gaps between hexes are covered and the fog joins up.
+const FOG_SHADER := preload("res://assets/shaders/fog_of_war.gdshader")
+const FOG_REACH := 1.08
 const FOG_MEMORY_DARKEN := 0.6 # seen-before hexes out of sight: about 40% as bright
 
 var state: GameState # set by main.gd before the view is added
@@ -555,10 +560,19 @@ func tile_material(tint: Color) -> StandardMaterial3D:
 	if not tile_materials.has(tint):
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true # TileKit3D's colours are picked as on screen (sRGB); read as linear, the root bridges came out pale beige
 		m.albedo_color = tint
 		m.roughness = 0.9
 		tile_materials[tint] = m
 	return tile_materials[tint]
+
+# The fog of war over never-seen hexes: one shared material.
+var fog_mat: ShaderMaterial
+func fog_material() -> ShaderMaterial:
+	if fog_mat == null:
+		fog_mat = ShaderMaterial.new()
+		fog_mat.shader = FOG_SHADER
+	return fog_mat
 
 func update_board() -> void:
 	var s := state
@@ -579,11 +593,12 @@ func update_board() -> void:
 		if dark:
 			tint = tint.darkened(0.7)
 		if key is String and key == "unseen":
-			tint = UNSEEN_COLOUR # never seen: a black block
+			tint = UNSEEN_COLOUR # never seen: a block of fog (fog_material)
 		elif not landing and not s.player_can_see(c):
 			tint = tint.darkened(FOG_MEMORY_DARKEN) # seen before, out of sight now: the model, darkened
 		elif landing and not s.can_land_at(c):
 			tint = tint.darkened(0.6)
+		mi.scale = Vector3.ONE # only a fog block is drawn wider (below)
 		if tile_scenes.has(key) or is_mountain_key(key):
 			mi.mesh = null
 			show_model(mi, key, tint, c)
@@ -597,7 +612,12 @@ func update_board() -> void:
 				mi.mesh = tiles[key] # "unseen"
 			else:
 				mi.mesh = tiles[key][mi.get_meta("variant")]
-			mi.material_override = tile_material(tint)
+			var fog: bool = key is String and key == "unseen"
+			if fog:
+				mi.material_override = fog_material()
+				mi.scale = Vector3(FOG_REACH, 1.0, FOG_REACH)
+			else:
+				mi.material_override = tile_material(tint)
 		show_shore(mi, c, key, tint)
 
 # Shore rocks and reeds on each edge of a land hex that meets water the player has
