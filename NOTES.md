@@ -209,3 +209,8 @@ Measured (full suite, 300 games): about 2 hordes rise a game, 0.7 still out on t
 - Anti-aliasing: Nathan's project.godot had MSAA 2D, MSAA 3D, FXAA and TAA all on; now MSAA 3D 2x only (in project.godot and as the in-game default). xr/shaders/enabled was on (compiles XR shader variants for nothing): off. import/blender/enabled=false restored (it had been dropped; a .blend sits in concept_art)
 - Tried and dropped: Low drawing the 3D scene at 75% with AMD FSR 1 (a fine grid pattern over land and water) and a 2048 shadow map on Low (shadow acne stripes)
 - Frame times from the cloud mean nothing (lavapipe draws on the CPU, seconds a frame); the counts are what to compare. On lavapipe Low took about half of High's GPU time
+
+## Fog of war in 3D: mist instead of black tiles (5 Dec)
+- Nathan: "fog still showing as black tiles" (after the Forward+ switch). Hexes seen before were fine (dimmed land); the black tiles were hexes never seen, drawn as black blocks by design, a grid of black hexes that read as a rendering bug
+- Now a bank of drifting grey mist (assets/shaders/fog_of_war.gdshader on the "unseen" blocks; noise in world space so it joins up, blocks 8% wider than a hex to hide the gaps). First try was too dark (albedo colours are sRGB, so 0.16 came out nearly black): the mist is 0.10-0.37 grey now, greyer than the water so the two don't mix up
+- Also fixed: tile_material read code tiles' vertex colours as linear, so the root bridges were pale beige; vertex_color_is_srgb
