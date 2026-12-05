@@ -513,6 +513,11 @@ func transform_to(ancestor: Node3D, node: Node3D) -> Transform3D:
 	return t
 
 # --- Every frame: read the state and update what's shown -------------------------
+# The board (every hex's tile, tint and shore) is worked out again only when the state
+# may have changed: main.gd's refresh, called after anything happens, sets this. Doing
+# it every frame cost about 14 ms on the island map (performance pass 2, 5 Dec).
+var board_dirty := true
+
 func _process(delta: float) -> void:
 	if state == null:
 		return
@@ -520,7 +525,9 @@ func _process(delta: float) -> void:
 	rifts_now = shown_rifts()
 	update_season_glow()
 	update_crater()
-	update_board()
+	if board_dirty:
+		board_dirty = false
+		update_board()
 	update_cities()
 	update_marks()
 	update_units(delta)
