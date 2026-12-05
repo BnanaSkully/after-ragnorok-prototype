@@ -145,6 +145,9 @@ const CITY_RING_GLOW := 1.2
 const CITY_LIGHT_COLOUR := Palette.CITY_LIGHT_COLOUR # warm firelight at each settlement
 const CITY_LIGHT_ENERGY := 2.0
 const CITY_LIGHT_RANGE := 2.6
+const SHADOW_REACH := 2.0 # the sun's shadows reach this many camera distances (+5), between:
+const SHADOW_MIN := 20.0
+const SHADOW_MAX := 45.0
 const PEAK_DULL := 0.56 # mountain snow: albedo x0.56 (0.7, then 20% less, Nathan v13) and a little greyer, so it doesn't sparkle
 const PEAK_SPECULAR := 0.15
 const UNIT_MODEL_HEIGHT := 1.8 # how tall the warrior and scout are in their own files
@@ -271,12 +274,10 @@ func _ready() -> void:
 # things meet the ground) and bounced light (SSIL) only in the Forward+ renderer. In the
 # Compatibility renderer glow turns every multiply overlay black (fog memory, territory
 # tints), and SSAO/SSIL don't exist there, so it keeps the rest of the look without them.
+# Which of them are on, and how sharp the shadows are, follows the graphics quality
+# chosen in Settings (graphics.gd); main.gd calls this again when it changes.
 func setup_environment() -> void:
-	var env: Environment = $Environment.environment
-	var high := RenderingServer.get_current_rendering_method() == "forward_plus"
-	env.glow_enabled = high
-	env.ssao_enabled = high
-	env.ssil_enabled = high
+	Graphics.apply_scene($Environment.environment, $Sun)
 
 # --- Hex positions: the same layout as hex_view_2d.gd (pointy-top, offset rows) ---
 func cell_position(cell: Vector2i) -> Vector3:
@@ -882,23 +883,42 @@ func paint_tufts(model: Node3D) -> void:
 		mi.add_child(tufts)
 
 # [ground mesh, tuft mesh] made from a tile mesh, or [] if it has no tufts.
+# The surfaces are copied whole, with the lower-detail versions (LODs) Godot made on
+# import and the matching shadow mesh: copying them through surface_get_arrays lost
+# both, so every tile was drawn at full detail (about 10,000 triangles) even far away
+# and in the shadow pass (performance pass, 5 Dec: about 17 million triangles a frame).
 func split_tufts(mesh: Mesh) -> Array:
-	var ground := ArrayMesh.new()
-	var tufts := ArrayMesh.new()
+	if not mesh is ArrayMesh:
+		return []
+	var tuft_at := []
 	for i in mesh.get_surface_count():
 		var mat := mesh.surface_get_material(i)
-		var is_tuft := mat != null and TUFT_COLOURS.has(mat.resource_name)
-		var into := tufts if is_tuft else ground
-		into.add_surface_from_arrays(mesh.surface_get_primitive_type(i), mesh.surface_get_arrays(i))
-		if is_tuft:
-			var paint := material(TUFT_COLOURS[mat.resource_name])
-			paint.cull_mode = BaseMaterial3D.CULL_DISABLED # thin blades: seen from both sides
-			into.surface_set_material(into.get_surface_count() - 1, paint)
-		else:
-			into.surface_set_material(into.get_surface_count() - 1, mat)
-	if tufts.get_surface_count() == 0:
+		if mat != null and TUFT_COLOURS.has(mat.resource_name):
+			tuft_at.append(i)
+	if tuft_at.is_empty():
 		return []
+	var ground := split_surfaces(mesh, tuft_at, false)
+	var tufts := split_surfaces(mesh, tuft_at, true)
+	var shadow: Mesh = (mesh as ArrayMesh).shadow_mesh
+	if shadow is ArrayMesh and shadow.get_surface_count() == mesh.get_surface_count():
+		ground.shadow_mesh = split_surfaces(shadow, tuft_at, false) # tufts cast no shadow
+	for i in tufts.get_surface_count():
+		var paint := material(TUFT_COLOURS[tufts.surface_get_material(i).resource_name])
+		paint.cull_mode = BaseMaterial3D.CULL_DISABLED # thin blades: seen from both sides
+		tufts.surface_set_material(i, paint)
 	return [ground, tufts]
+
+# A new mesh with only the surfaces listed in which (or only the others), kept as they
+# are, LODs included (ArrayMesh's stored surfaces, the form a saved mesh uses).
+func split_surfaces(mesh: ArrayMesh, which: Array, keep_listed: bool) -> ArrayMesh:
+	var surfaces: Array = mesh.get("_surfaces")
+	var kept := []
+	for i in surfaces.size():
+		if (i in which) == keep_listed:
+			kept.append(surfaces[i])
+	var out := ArrayMesh.new()
+	out.set("_surfaces", kept)
+	return out
 
 func tint_overlay(tint: Color) -> StandardMaterial3D:
 	if tint == Color.WHITE:
@@ -1502,6 +1522,10 @@ func place_camera() -> void:
 	var pitch := deg_to_rad(CAMERA_PITCH)
 	camera.position = cam_target + Vector3(0, sin(pitch), cos(pitch)) * cam_distance
 	camera.look_at(cam_target, Vector3.UP)
+	# Shadows reach only as far as the camera can see: close up the shadow map covers a
+	# small area (sharper shadows, and far fewer models drawn into it); zoomed out it
+	# covers the old 45 (performance pass: at city zoom the shadow pass drew the whole map).
+	$Sun.directional_shadow_max_distance = clampf(cam_distance * SHADOW_REACH + 5.0, SHADOW_MIN, SHADOW_MAX)
 
 func pan_with_keys(delta: float) -> void:
 	var move := Vector3.ZERO

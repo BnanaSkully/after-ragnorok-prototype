@@ -138,6 +138,8 @@ var chronicle_label: Label
 var chronicle_scroll: ScrollContainer
 var new_game_button: Button
 var music_slider: HSlider # Settings: music volume (MusicManager)
+var quality_button: Button # Settings: graphics quality, Low / Medium / High (graphics.gd), remembered
+var aa_button: Button # Settings: anti-aliasing, one kind at a time (graphics.gd), remembered
 var map_button: Button # the map for the next game (Islands or Classic), remembered in SETTINGS_FILE
 var speed_button: Button # the game speed for the next game (Short, Normal, Long), remembered too
 const MAP_KEYS := ["classic", "islands"] # index = GameState.MapType
@@ -163,6 +165,8 @@ var choice_buttons: VBoxContainer
 func _ready() -> void:
 	if is_real_game():
 		load_game_settings()
+		Graphics.load_settings()
+	Graphics.apply_viewport(get_viewport()) # anti-aliasing and render scale (graphics.gd)
 	HexView2D.fit() # the island map is bigger: smaller hexes in 2D
 	load_art()
 	mist = ColorRect.new()
@@ -729,6 +733,10 @@ func build_chronicle_panel() -> void:
 func build_settings_panel() -> void:
 	var box := make_panel("settings", "SETTINGS")
 	view_button = panel_button("", toggle_3d, box)
+	quality_button = panel_button("", next_quality, box)
+	quality_button.tooltip_text = "High: the full look. Medium: no bounced light (SSIL). Low: no glow or shading effects, cheaper shadows.\nLower it if the camera stutters. Remembered."
+	aa_button = panel_button("", next_aa, box)
+	aa_button.tooltip_text = "Smooths jagged edges. MSAA 2x is a good balance; FXAA is cheapest but a little blurry; TAA is smooth but soft. Remembered."
 	map_button = panel_button("", next_map, box)
 	speed_button = panel_button("", next_speed, box)
 	new_game_button = panel_button("New game", on_new_game, box)
@@ -765,6 +773,23 @@ func on_music_volume(v: float) -> void:
 		cfg.load(SETTINGS_FILE)
 		cfg.set_value("audio", "music", v)
 		cfg.save(SETTINGS_FILE)
+
+# Settings: the next graphics quality / anti-aliasing, applied at once and remembered.
+func next_quality() -> void:
+	Graphics.quality = ((Graphics.quality + 1) % Graphics.QUALITY_NAMES.size()) as Graphics.Quality
+	apply_graphics()
+
+func next_aa() -> void:
+	Graphics.aa = ((Graphics.aa + 1) % Graphics.AA_NAMES.size()) as Graphics.AA
+	apply_graphics()
+
+func apply_graphics() -> void:
+	Graphics.apply_viewport(get_viewport())
+	if view_3d != null:
+		view_3d.setup_environment()
+	if is_real_game():
+		Graphics.save_settings()
+	update_buttons()
 
 # The MusicManager autoload (music_manager.gd), looked up by path so this script
 # still compiles where autoloads aren't loaded (--check-only).
@@ -927,6 +952,8 @@ func update_buttons() -> void:
 	end_turn_button.disabled = not state.can_play() or modal_open()
 	end_turn_button.tooltip_text = "End the turn (Turn %d of %d)." % [state.turn, GameSpeed.at(GameState.END_TURN)] if not state.is_waiting() else "Answer what is waiting first (click to see it)."
 	view_button.text = "View: 3D   (switch to 2D)" if showing_3d else "View: 2D   (switch to 3D)"
+	quality_button.text = "Graphics: " + Graphics.QUALITY_NAMES[Graphics.quality]
+	aa_button.text = "Anti-aliasing: " + Graphics.AA_NAMES[Graphics.aa]
 	map_button.text = "Map: " + settings_note(MAP_KEYS[state.map_type].capitalize(), MAP_KEYS[GameState.next_map].capitalize())
 	speed_button.text = "Speed: " + settings_note("%s, %d turns" % [GameSpeed.name_of(state.speed), GameSpeed.LENGTHS[state.speed]], "%s, %d turns" % [GameSpeed.name_of(GameState.next_speed), GameSpeed.LENGTHS[GameState.next_speed]])
 	view_button.tooltip_text = "The flat 2D map is lighter on slow phones (or press V)." if showing_3d else "Show the map in 3D (or press V). Drag or WASD to move, pinch or the wheel to zoom."

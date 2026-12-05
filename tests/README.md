@@ -74,6 +74,7 @@ Run a test:
 | ai_goal_test.gd | AI goals and personalities (ai_mind.gd): each leader's traits and what he picks, Ares setting out to conquer a weaker distrusted player, the warning before war and Trust cooling, the threat lifted when the goal changes, allies that trust you never targeted, fair play (an AI only goes where it saw Sunna), mood messages only at markers, Izanagi never giving her up, requests by personality; full games: goals per leader, every war on you and between AIs comes after a warning, impossible states (MAP=islands for the island map) |
 | speed_test.gd | game speeds: the helper numbers at Short/Normal/Long, then passive games at each speed (100/40/20): length, endings, Sköll's returns and Strength, ash, armies, Sunna, ms a game. MAP=islands plays them on the island map |
 | active_sunna.gd | not in run_all: full games with a player who chases Sunna's rising (grants her requests, keeps an oath): Dawn with you (target about 15%) |
+| perf3d_bench.gd | not in run_all, needs a window: how much the 3D view asks of the graphics card (draw calls, triangles in view and in shadows, video memory, frame times) on the island map at three camera views. QUALITY=low/medium/high, BENCH_FRAMES=2 in the cloud (lavapipe: `source /opt/lavapipe/use-lavapipe.sh` first; about 4 minutes) |
 | helpers.gd | not a test: shared helpers (answer every pop-up, list landing hexes) |
 
 Screenshot scripts need a virtual screen and an output folder in `S`:
