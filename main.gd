@@ -455,6 +455,7 @@ func build_diplomacy_panel() -> void:
 		info.add_child(name_label)
 		var trust := text_label(13, TEXT, false)
 		info.add_child(trust)
+		drawn(Vector2(110, 7), func(c: Control): draw_mood_bar(c, f), info) # their opinion of you: a bar, no number (GDD)
 		var extra := text_label(11, Color(0.7, 0.7, 0.68))
 		extra.custom_minimum_size = Vector2(110, 0)
 		info.add_child(extra)
@@ -492,11 +493,17 @@ func update_diplomacy_panel(playing: bool) -> void:
 		var buttons: Dictionary = faction_buttons[f]
 		var pact: Button = buttons["pact"]
 		var word: String = f.pact_word.capitalize()
-		(labels["name"] as Label).tooltip_text = "City %d  Units %d  Food %d  Industry %d" % [f.population, f.units.size(), f.food, f.industry] if f.is_alive() else "Their city was destroyed."
+		var mind: AIMind = state.mind_of(f)
+		(labels["name"] as Label).text = "%s · %s" % [f.name.to_upper(), mind.leader().to_upper()]
+		(labels["name"] as Label).tooltip_text = ("%s of the %s: %s.\n" % [mind.leader(), f.name, mind.summary()]) + ("City %d  Units %d  Food %d  Industry %d" % [f.population, f.units.size(), f.food, f.industry] if f.is_alive() else "Their city was destroyed.")
 		var trust: Label = labels["trust"]
-		trust.text = "TRUST %+d" % d.trust
-		trust.add_theme_color_override("font_color", Color(0.5, 0.9, 0.5) if d.trust > 0 else (Color(1.0, 0.45, 0.35) if d.trust < 0 else TEXT))
+		trust.text = d.mood_word().to_upper()
+		trust.add_theme_color_override("font_color", mood_colour(d))
+		trust.tooltip_text = "How %s feels about you. It moves with what you do (oaths kept or broken, gifts, wars, demands, holding %s); a message comes when it crosses a line." % [mind.leader(), SunDaughter.NAME]
+		trust.mouse_filter = Control.MOUSE_FILTER_PASS
 		var notes: Array[String] = []
+		if mind.threatens(p):
+			notes.append("THREATENS WAR")
 		if d.is_oathbreaker():
 			notes.append("you broke your %s" % f.pact_word)
 		if d.rival_broken_oaths > 0:
@@ -537,6 +544,26 @@ func update_diplomacy_panel(playing: bool) -> void:
 		deal.disabled = not playing or not d.can_deal()
 		deal.tooltip_text = "Demand, trade, give gifts, ask for open borders, or pay for peace (uses your diplomatic action)."
 	remember_label.text = "\n".join(state.diplomacy_log.map(func(e): return "◆ " + e)) if not state.diplomacy_log.is_empty() else "Nothing yet."
+
+# An opinion bar: hate (red, left) to liking (green, right), a gold mark at the middle.
+func draw_mood_bar(c: Control, f: Faction) -> void:
+	var d: Diplomacy = state.relation(f)
+	var r := Rect2(Vector2.ZERO, c.size)
+	c.draw_rect(r, Color(0.1, 0.1, 0.12, 0.9))
+	var mid := r.size.x / 2.0
+	var w := mid * d.opinion() / 100.0
+	var fill := Rect2(mid + minf(w, 0.0), 1, absf(w), r.size.y - 2)
+	c.draw_rect(fill, mood_colour(d))
+	c.draw_line(Vector2(mid, 0), Vector2(mid, r.size.y), GOLD_DIM, 1.0)
+	c.draw_rect(r, GOLD_DIM, false, 1.0)
+
+func mood_colour(d: Diplomacy) -> Color:
+	var op := d.opinion()
+	if op >= 25:
+		return Color(0.5, 0.9, 0.5)
+	if op <= -25:
+		return Color(1.0, 0.45, 0.35)
+	return TEXT
 
 func stance_text(f: Faction) -> String:
 	var d: Diplomacy = state.relation(f)
@@ -1144,7 +1171,7 @@ func on_open_deals(f: Faction) -> void:
 	if not state.can_act() or not d.can_deal():
 		return
 	deal_with = f
-	deal_heading.text = "DEALS WITH THE %s   (Trust %+d%s)   Each uses your diplomatic action." % [f.name.to_upper(), d.trust, ", AT WAR" if d.at_war else ""]
+	deal_heading.text = "DEALS WITH THE %s   (%s%s)   Each uses your diplomatic action." % [f.name.to_upper(), d.mood_word().to_upper(), ", AT WAR" if d.at_war else ""]
 	for b in deal_buttons.get_children():
 		deal_buttons.remove_child(b)
 		b.queue_free()
@@ -1871,7 +1898,7 @@ func city_anchor(c: Vector2i) -> Vector2:
 	return to_canvas(view_3d.camera.unproject_position(p))
 
 # A banner over every city you have found: its people's flag, its population and
-# (not on yours) that people's Trust toward you.
+# (not on yours) how that people feels about you (a mood word, not a number).
 func draw_city_banners(font: Font) -> void:
 	for f in state.factions:
 		if f.city_pos == NO_CELL or not f.is_alive() or not state.player_has_explored(f.city_pos):
@@ -1883,9 +1910,9 @@ func draw_city_banners(font: Font) -> void:
 		var trust := ""
 		var trust_col := TEXT
 		if f != state.player:
-			var t: int = state.relation(f).trust
-			trust = "TRUST %+d" % t
-			trust_col = Color(0.5, 0.9, 0.5) if t > 0 else (Color(1.0, 0.45, 0.35) if t < 0 else TEXT)
+			var d: Diplomacy = state.relation(f)
+			trust = d.mood_word().to_upper() + (" · THREAT" if state.mind_of(f).threatens(state.player) else "")
+			trust_col = mood_colour(d)
 		var pop_w := font.get_string_size(pop, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var trust_w := font.get_string_size(trust, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var banner_w := 20.0
@@ -1943,6 +1970,9 @@ func goal_line() -> Array:
 	if s.is_waiting():
 		var what := "an offer from the %s" % s.pending_relation().other.name if not s.has_pending_choice() else String(s.pending_choices[0]["title"]).capitalize()
 		return ["A decision waits: %s" % what, Color(1.0, 0.8, 0.4)]
+	for m in s.minds: # a people threatening you with war (AIMind: it warns before it strikes)
+		if m.threatens(p):
+			return ["%s threatens war" % m.leader(), Color(1.0, 0.5, 0.35)]
 	var need := sunna_need()
 	if need != "":
 		return [need, Color(1.0, 0.88, 0.55)]
