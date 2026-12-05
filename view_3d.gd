@@ -145,6 +145,9 @@ const CITY_RING_GLOW := 1.2
 const CITY_LIGHT_COLOUR := Palette.CITY_LIGHT_COLOUR # warm firelight at each settlement
 const CITY_LIGHT_ENERGY := 2.0
 const CITY_LIGHT_RANGE := 2.6
+const SHADOW_REACH := 2.0 # the sun's shadows reach this many camera distances (+5), between:
+const SHADOW_MIN := 20.0
+const SHADOW_MAX := 45.0
 const PEAK_DULL := 0.56 # mountain snow: albedo x0.56 (0.7, then 20% less, Nathan v13) and a little greyer, so it doesn't sparkle
 const PEAK_SPECULAR := 0.15
 const UNIT_MODEL_HEIGHT := 1.8 # how tall the warrior and scout are in their own files
@@ -271,12 +274,10 @@ func _ready() -> void:
 # things meet the ground) and bounced light (SSIL) only in the Forward+ renderer. In the
 # Compatibility renderer glow turns every multiply overlay black (fog memory, territory
 # tints), and SSAO/SSIL don't exist there, so it keeps the rest of the look without them.
+# Which of them are on, and how sharp the shadows are, follows the graphics quality
+# chosen in Settings (graphics.gd); main.gd calls this again when it changes.
 func setup_environment() -> void:
-	var env: Environment = $Environment.environment
-	var high := RenderingServer.get_current_rendering_method() == "forward_plus"
-	env.glow_enabled = high
-	env.ssao_enabled = high
-	env.ssil_enabled = high
+	Graphics.apply_scene($Environment.environment, $Sun)
 
 # --- Hex positions: the same layout as hex_view_2d.gd (pointy-top, offset rows) ---
 func cell_position(cell: Vector2i) -> Vector3:
@@ -1521,6 +1522,10 @@ func place_camera() -> void:
 	var pitch := deg_to_rad(CAMERA_PITCH)
 	camera.position = cam_target + Vector3(0, sin(pitch), cos(pitch)) * cam_distance
 	camera.look_at(cam_target, Vector3.UP)
+	# Shadows reach only as far as the camera can see: close up the shadow map covers a
+	# small area (sharper shadows, and far fewer models drawn into it); zoomed out it
+	# covers the old 45 (performance pass: at city zoom the shadow pass drew the whole map).
+	$Sun.directional_shadow_max_distance = clampf(cam_distance * SHADOW_REACH + 5.0, SHADOW_MIN, SHADOW_MAX)
 
 func pan_with_keys(delta: float) -> void:
 	var move := Vector3.ZERO
