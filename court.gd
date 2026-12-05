@@ -288,6 +288,12 @@ static func pay(f: Faction, cost: Dictionary) -> void:
 func trial_on() -> bool:
 	return not trial.is_empty()
 
+# Her trial lapses if she is no longer with the people it was set for (she rose,
+# walked out, was swallowed, traded or carried off). Called at the end of a turn.
+func tidy() -> void:
+	if trial_on() and (protector() == null or protector().name != trial["holder"]):
+		trial = {}
+
 # Once a turn (after she may have walked out): start, settle or fail her trial.
 func check_trial() -> void:
 	var g := game

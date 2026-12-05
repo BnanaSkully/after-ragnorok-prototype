@@ -172,6 +172,20 @@ Things learnt:
 - The mood messages first measured "25 from the last message" in a world where opinion moves in steps of 10, so +50 never spoke after +30. Now: any marker other than the last one spoken at
 - A devoted leader who grants every request and asks you for an oath (recognition) makes Sunna rise: Izanagi's Dawn went up a lot (numbers in CLAUDE.md)
 
+## Sunna's Court (2026-12-05, GDD build step 5)
+
+Nathan said "go" after step 4 (AI goals). Built on the same branch as step 4 (PR 33), because this thread may only push there.
+Claude's choices (the GDD gives the shape, not the numbers):
+- Gift costs Gold (a sink now that Gold exists) and is capped at 7 like feeding, so gifts alone never make her rise
+- Whisper needs a real deed she hasn't heard; "she sees everything her protector does" makes deeds done in front of her already known. A lie is a 35% gamble that the target always hears about
+- Petition is a free blessing (+4 Food, +4 Industry) at Favour 6+, every 8 turns: a reward for being warm with her. At every 6 turns with AIs asking half the time it was 13 petitions a game (spam, and a free AI economy): AIs now ask 25% of the time unless they hold her
+- Her Voice answers a refused request; the Shieldbearer earns Favour for fighting Sköll. Her Voice is the second-most-trusted people, so the Voice and the trial's rival are often the same: courting builds toward her trial
+- Her trial: 3 turns, one of three costs (Industry, Food, Gold); met: protector +1, rival -2; failed: she goes to the rival. Below 6 she simply leaves. At most one every 5 turns
+- Plots, context-triggered requests and coloured rumours are not built (GDD lists them; each is a step of its own)
+Things learnt:
+- A trial must lapse the moment she is no longer with that people (rose, walked out, swallowed, traded): the first full run found trials left open after she rose (Court.tidy at the end of the turn)
+- The Sunna-chasing test player that ignores the court fell from 37 to 11 Dawns in 300: the AIs court her away. With the court used (meet trials, petition, whisper, gift) it gets 29. A player who doesn't court will lose her; that is the design, but it needs Nathan's feel
+
 ## Ideas parked (see CLAUDE.md "Later")
 
 Faction names, the Daughter's name, Crossing text, small-event and ruin text, a choice when you find a rift (e.g. seal it: changes Sköll, ask first), AIs using fog of war to chase a rogue Daughter, AI landing choice, AI-to-AI diplomacy and trading, combat defence bonus, paying an AI to join your war, mini-games, full rifts (Doom-creatures, seasons, underground travel). The old Long Night design (chain, rogues, warbands) is parked in CLAUDE.md "Later".

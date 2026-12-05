@@ -347,6 +347,7 @@ func end_turn() -> void:
 		rifts.announce_season()
 		maybe_sunna_request()
 	maybe_rise()
+	court.tidy()
 	eject_trespassers()
 	update_sight()
 	if turn >= GameSpeed.at(END_TURN) and not game_over:
