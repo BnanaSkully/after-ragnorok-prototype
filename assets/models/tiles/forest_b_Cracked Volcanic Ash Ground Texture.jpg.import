@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dd4e5yb3chx82"
-path="res://.godot/imported/forest_b_Cracked Volcanic Ash Ground Texture.jpg-5e091d6fe5605b11595a296b9bd3f8a2.ctex"
+path.s3tc="res://.godot/imported/forest_b_Cracked Volcanic Ash Ground Texture.jpg-5e091d6fe5605b11595a296b9bd3f8a2.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9845e71227bf74e08ee10f00e24d0532"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/forest_b_Cracked Volcanic Ash Ground Texture.jpg"
-dest_files=["res://.godot/imported/forest_b_Cracked Volcanic Ash Ground Texture.jpg-5e091d6fe5605b11595a296b9bd3f8a2.ctex"]
+dest_files=["res://.godot/imported/forest_b_Cracked Volcanic Ash Ground Texture.jpg-5e091d6fe5605b11595a296b9bd3f8a2.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
