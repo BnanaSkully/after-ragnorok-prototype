@@ -707,7 +707,7 @@ func build_settings_panel() -> void:
 	var box := make_panel("settings", "SETTINGS")
 	view_button = panel_button("", toggle_3d, box)
 	quality_button = panel_button("", next_quality, box)
-	quality_button.tooltip_text = "High: the full look. Medium: no bounced light (SSIL). Low: no glow or shading effects, harder shadows,\nthe 3D scene drawn at 75% and sharpened. Lower it if the camera stutters. Remembered."
+	quality_button.tooltip_text = "High: the full look. Medium: no bounced light (SSIL). Low: no glow or shading effects, cheaper shadows.\nLower it if the camera stutters. Remembered."
 	aa_button = panel_button("", next_aa, box)
 	aa_button.tooltip_text = "Smooths jagged edges. MSAA 2x is a good balance; FXAA is cheapest but a little blurry; TAA is smooth but soft. Remembered."
 	map_button = panel_button("", next_map, box)

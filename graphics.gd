@@ -6,9 +6,10 @@ class_name Graphics
 # tests/perf3d_bench.gd (performance pass, 5 Dec 2026).
 #
 #   High:   glow, ambient occlusion (SSAO) and bounced light (SSIL), 4096 shadow map, soft shadows
-#   Medium: glow and SSAO; no SSIL (the costliest effect); 4096 shadow map, softer filter cheaper
-#   Low:    no glow, SSAO or SSIL; 2048 shadow map, hard-edged shadows; the 3D scene drawn at
-#           75% resolution and sharpened back up (AMD FSR 1), the HUD stays sharp
+#   Medium: glow and SSAO; no SSIL (the costliest effect); shadows as High
+#   Low:    no glow, SSAO or SSIL; the cheapest soft shadow filter.
+#           (Drawing the 3D scene at 75% and sharpening it back up, AMD FSR 1, was tried
+#           for Low: it covered the land and water in a fine grid pattern, so it's left out.)
 
 enum Quality { LOW, MEDIUM, HIGH }
 const QUALITY_NAMES := ["Low", "Medium", "High"]
@@ -39,17 +40,11 @@ static func save_settings() -> void:
 	cfg.set_value("graphics", "aa", AA_KEYS[aa])
 	cfg.save(SETTINGS_FILE)
 
-# Anti-aliasing and render scale go on the window's viewport (it draws the 3D view too).
+# Anti-aliasing goes on the window's viewport (it draws the 3D view too).
 static func apply_viewport(vp: Viewport) -> void:
 	vp.msaa_3d = Viewport.MSAA_2X if aa == AA.MSAA_2X else (Viewport.MSAA_4X if aa == AA.MSAA_4X else Viewport.MSAA_DISABLED)
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == AA.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.use_taa = aa == AA.TAA
-	if quality == Quality.LOW:
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-		vp.scaling_3d_scale = 0.75
-	else:
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		vp.scaling_3d_scale = 1.0
 
 # The effects that only exist in Forward+ (glow, SSAO, SSIL; see view_3d.setup_environment)
 # and the sun's shadows.
@@ -58,7 +53,7 @@ static func apply_scene(env: Environment, sun: DirectionalLight3D) -> void:
 	env.glow_enabled = forward_plus and quality >= Quality.MEDIUM
 	env.ssao_enabled = forward_plus and quality >= Quality.MEDIUM
 	env.ssil_enabled = forward_plus and quality == Quality.HIGH
-	RenderingServer.directional_shadow_atlas_set_size(2048 if quality == Quality.LOW else 4096, true)
+	RenderingServer.directional_shadow_atlas_set_size(4096, true) # 2048 on Low striped the land with shadow acne
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][quality])
-	sun.shadow_blur = [0.0, 1.0, 1.6][quality]
+		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if quality == Quality.LOW else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	sun.shadow_blur = 1.0 if quality == Quality.LOW else 1.6
