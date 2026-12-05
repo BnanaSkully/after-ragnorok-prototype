@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyvg1tcpq8ar8"
-path="res://.godot/imported/settlement_Image_2.jpg-d6c8984d89231f7b13fa1719322f9c59.ctex"
+path.s3tc="res://.godot/imported/settlement_Image_2.jpg-d6c8984d89231f7b13fa1719322f9c59.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "db13cd141a40a382f0be985b54cce836"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/settlement_Image_2.jpg"
-dest_files=["res://.godot/imported/settlement_Image_2.jpg-d6c8984d89231f7b13fa1719322f9c59.ctex"]
+dest_files=["res://.godot/imported/settlement_Image_2.jpg-d6c8984d89231f7b13fa1719322f9c59.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

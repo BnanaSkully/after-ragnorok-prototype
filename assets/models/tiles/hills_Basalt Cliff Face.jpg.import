@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cngbw26tn53bg"
-path="res://.godot/imported/hills_Basalt Cliff Face.jpg-1c4e1b32b55993575f583a458de4aa6b.ctex"
+path.s3tc="res://.godot/imported/hills_Basalt Cliff Face.jpg-1c4e1b32b55993575f583a458de4aa6b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "011c26ab21c8b16c3c852aac25d690be"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/hills_Basalt Cliff Face.jpg"
-dest_files=["res://.godot/imported/hills_Basalt Cliff Face.jpg-1c4e1b32b55993575f583a458de4aa6b.ctex"]
+dest_files=["res://.godot/imported/hills_Basalt Cliff Face.jpg-1c4e1b32b55993575f583a458de4aa6b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

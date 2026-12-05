@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csjv6b4vd53d7"
-path="res://.godot/imported/forest_living_b_Meshy_AI_Tileable Northern Grassland.jpg-01b83e1533b3300fc5f020f99fb60e91.ctex"
+path.s3tc="res://.godot/imported/forest_living_b_Meshy_AI_Tileable Northern Grassland.jpg-01b83e1533b3300fc5f020f99fb60e91.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d8192c368e33dc4a4bd93c9d8b98ff5c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/forest_living_b_Meshy_AI_Tileable Northern Grassland.jpg"
-dest_files=["res://.godot/imported/forest_living_b_Meshy_AI_Tileable Northern Grassland.jpg-01b83e1533b3300fc5f020f99fb60e91.ctex"]
+dest_files=["res://.godot/imported/forest_living_b_Meshy_AI_Tileable Northern Grassland.jpg-01b83e1533b3300fc5f020f99fb60e91.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

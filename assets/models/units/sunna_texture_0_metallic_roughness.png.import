@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cs8m1xm51oe4c"
-path="res://.godot/imported/sunna_texture_0_metallic_roughness.png-e6a85fc598a7767dce94b4631f9aeea4.ctex"
+path.s3tc="res://.godot/imported/sunna_texture_0_metallic_roughness.png-e6a85fc598a7767dce94b4631f9aeea4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "32b4023c707ba6d411af551eff1e45f7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/units/sunna_texture_0_metallic_roughness.png"
-dest_files=["res://.godot/imported/sunna_texture_0_metallic_roughness.png-e6a85fc598a7767dce94b4631f9aeea4.ctex"]
+dest_files=["res://.godot/imported/sunna_texture_0_metallic_roughness.png-e6a85fc598a7767dce94b4631f9aeea4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://17w7ex3i2w0r"
-path="res://.godot/imported/forest_living_c_normal.jpg-4eb766d002227b9c2e0ba96b3cf6a128.ctex"
+path.s3tc="res://.godot/imported/forest_living_c_normal.jpg-4eb766d002227b9c2e0ba96b3cf6a128.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "38362923715d0dc0f562464e3372cee9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/forest_living_c_normal.jpg"
-dest_files=["res://.godot/imported/forest_living_c_normal.jpg-4eb766d002227b9c2e0ba96b3cf6a128.ctex"]
+dest_files=["res://.godot/imported/forest_living_c_normal.jpg-4eb766d002227b9c2e0ba96b3cf6a128.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

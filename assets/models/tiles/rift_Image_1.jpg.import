@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbibo2g1qtegy"
-path="res://.godot/imported/rift_Image_1.jpg-b513ab08d2abb841887e7e3dcc8491d0.ctex"
+path.s3tc="res://.godot/imported/rift_Image_1.jpg-b513ab08d2abb841887e7e3dcc8491d0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1c1842261f5ec6d21f12ad1225a46a5f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/rift_Image_1.jpg"
-dest_files=["res://.godot/imported/rift_Image_1.jpg-b513ab08d2abb841887e7e3dcc8491d0.ctex"]
+dest_files=["res://.godot/imported/rift_Image_1.jpg-b513ab08d2abb841887e7e3dcc8491d0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

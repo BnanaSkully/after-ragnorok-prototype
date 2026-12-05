@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bby7q7ailvg67"
-path="res://.godot/imported/settlement_jp_normal.jpg-993054a3f8afe6d174993fd8b90ffd96.ctex"
+path.s3tc="res://.godot/imported/settlement_jp_normal.jpg-993054a3f8afe6d174993fd8b90ffd96.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3b57f31dfc6afa42ecc92c63b8e9066d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/settlement_jp_normal.jpg"
-dest_files=["res://.godot/imported/settlement_jp_normal.jpg-993054a3f8afe6d174993fd8b90ffd96.ctex"]
+dest_files=["res://.godot/imported/settlement_jp_normal.jpg-993054a3f8afe6d174993fd8b90ffd96.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

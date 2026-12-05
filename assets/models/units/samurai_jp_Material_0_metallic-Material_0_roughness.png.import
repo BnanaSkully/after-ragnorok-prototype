@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ysrkalvcies8"
-path="res://.godot/imported/samurai_jp_Material_0_metallic-Material_0_roughness.png-8aa6a771fc497bdb8c9200b83d826498.ctex"
+path.s3tc="res://.godot/imported/samurai_jp_Material_0_metallic-Material_0_roughness.png-8aa6a771fc497bdb8c9200b83d826498.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "de8611499a5bb82d1156f66fccc54c08"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/units/samurai_jp_Material_0_metallic-Material_0_roughness.png"
-dest_files=["res://.godot/imported/samurai_jp_Material_0_metallic-Material_0_roughness.png-8aa6a771fc497bdb8c9200b83d826498.ctex"]
+dest_files=["res://.godot/imported/samurai_jp_Material_0_metallic-Material_0_roughness.png-8aa6a771fc497bdb8c9200b83d826498.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

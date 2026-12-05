@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bmqibkhbdhm6j"
-path="res://.godot/imported/hills_living_texture_0_metallic_roughness.jpg-f8637669b42761d9f381fe24cca2f722.ctex"
+path.s3tc="res://.godot/imported/hills_living_texture_0_metallic_roughness.jpg-f8637669b42761d9f381fe24cca2f722.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "75ff4ead2145235fa26d8524d0cec67c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/hills_living_texture_0_metallic_roughness.jpg"
-dest_files=["res://.godot/imported/hills_living_texture_0_metallic_roughness.jpg-f8637669b42761d9f381fe24cca2f722.ctex"]
+dest_files=["res://.godot/imported/hills_living_texture_0_metallic_roughness.jpg-f8637669b42761d9f381fe24cca2f722.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c51vpebyjpqc7"
-path="res://.godot/imported/shore_rocks_a_Basalt Cliff Face.jpg-6a4f14152c0f412ebccb187a51d26944.ctex"
+path.s3tc="res://.godot/imported/shore_rocks_a_Basalt Cliff Face.jpg-6a4f14152c0f412ebccb187a51d26944.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8da27ead1d94fcd3f28f4d63cf6f1e65"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/props/shore_rocks_a_Basalt Cliff Face.jpg"
-dest_files=["res://.godot/imported/shore_rocks_a_Basalt Cliff Face.jpg-6a4f14152c0f412ebccb187a51d26944.ctex"]
+dest_files=["res://.godot/imported/shore_rocks_a_Basalt Cliff Face.jpg-6a4f14152c0f412ebccb187a51d26944.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
