@@ -138,6 +138,10 @@ var chronicle_label: Label
 var chronicle_scroll: ScrollContainer
 var new_game_button: Button
 var music_slider: HSlider # Settings: music volume (MusicManager)
+var border_edges := [] # [hex, [edges with a border line], colour], see rebuild_borders
+var borders_dirty := true # the state changed since border_edges was worked out
+var resource_rows := [] # the resource column, see make_resource_rows
+var resource_rows_dirty := true
 var quality_button: Button # Settings: graphics quality, Low / Medium / High (graphics.gd), remembered
 var aa_button: Button # Settings: anti-aliasing, one kind at a time (graphics.gd), remembered
 var map_button: Button # the map for the next game (Islands or Classic), remembered in SETTINGS_FILE
@@ -888,6 +892,10 @@ func _process(delta: float) -> void:
 # Called after anything changes: updates panels and buttons, shows the rival's
 # pop-up or the end screen if needed, and redraws the map.
 func refresh() -> void:
+	borders_dirty = true # the state may have changed: borders, the resource column and the 3D board are worked out again
+	resource_rows_dirty = true
+	if view_3d != null:
+		view_3d.board_dirty = true
 	var crossing := state.phase == GameState.Phase.CROSSING
 	crossing_panel.visible = crossing
 	hud.visible = not crossing
@@ -1865,8 +1873,25 @@ func neighbour_across(c: Vector2i, edge: int) -> Vector2i:
 # have explored (GameState.territory_owner). Drawn a little inside each hex, so two
 # peoples' borders side by side both show.
 func draw_borders() -> void:
+	if borders_dirty:
+		rebuild_borders()
+	for entry in border_edges:
+		var pts := screen_corners(entry[0])
+		if pts.is_empty():
+			continue
+		var centre := (pts[0] + pts[3]) / 2
+		for i in entry[1]:
+			ov.draw_line(pts[i].lerp(centre, 0.07), pts[(i + 1) % 6].lerp(centre, 0.07), entry[2], 2.5, true)
+
+# Which hex edges carry a border line, worked out again only after the state changed
+# (refresh sets borders_dirty): in 3D the overlay is redrawn every frame to follow the
+# camera, and working out every hex's owner each frame cost about 10 ms on the island
+# map (performance pass 2, 5 Dec).
+func rebuild_borders() -> void:
+	borders_dirty = false
+	border_edges.clear()
 	var s := state
-	var owners := {} # hex -> owner, worked out once per frame
+	var owners := {} # hex -> owner
 	for row in HexMap.ROWS:
 		for col in HexMap.COLS:
 			owners[Vector2i(col, row)] = s.territory_owner(Vector2i(col, row))
@@ -1876,16 +1901,13 @@ func draw_borders() -> void:
 			var f: Faction = owners[c]
 			if f == null or not s.player_has_explored(c):
 				continue
-			var pts := screen_corners(c)
-			if pts.is_empty():
-				continue
-			var centre := (pts[0] + pts[3]) / 2
-			var colour := unit_colour(f).lightened(0.2)
+			var edges := []
 			for i in 6:
 				var n := neighbour_across(c, i)
-				if n != NO_CELL and owners[n] == f:
-					continue
-				ov.draw_line(pts[i].lerp(centre, 0.07), pts[(i + 1) % 6].lerp(centre, 0.07), colour, 2.5, true)
+				if n == NO_CELL or owners[n] != f:
+					edges.append(i)
+			if not edges.is_empty():
+				border_edges.append([c, edges, unit_colour(f).lightened(0.2)])
 
 # Where a city's banner hangs: above its hex (Vector2.INF when the 3D camera can't see it).
 func city_anchor(c: Vector2i) -> Vector2:
@@ -2078,11 +2100,15 @@ func ward_text() -> String:
 	return "it throws Sköll back to his island %d more %s." % [d.ward, "time" if d.ward == 1 else "times"]
 
 # --- Right edge: the resource column -------------------------------------------------
-func draw_resources(font: Font) -> void:
+# The resource column's rows: [icon, value, change this turn, show the change, tooltip].
+# Worked out again only after the state changed (refresh sets resource_rows_dirty): the
+# tooltips add up Food, Industry and every people's land, which cost about 9 ms a frame
+# on the island map while the 3D view redraws the overlay every frame.
+func make_resource_rows() -> Array:
 	var s := state
 	var p := s.player
 	var industry_net: int = s.industry_change(p) - s.tribute_amount(p)
-	var rows := [
+	return [
 		["pop", str(p.population), 0, false, "Population %d (your city's size). Every point above 1 gives +1 Food and +1 Industry a turn, and every %d points above 1 give +1 city defence (now +%d).\nThe city grows by 1 when stored Food reaches %d and Food isn't falling." % [p.population, GameState.POP_PER_DEFENCE, s.pop_defence(p), s.growth_cost(p)]],
 		["food", str(p.food), s.food_change(p), true, "Food: %d stored; at %d your city grows. Food only grows your city (Gold pays your armies).\nThis turn: %s" % [p.food, s.growth_cost(p), parts_text(s.food_parts(p))]],
 		["gold", str(p.gold), s.gold_change(p), true, "Gold: %d stored. Each army costs %d a turn, each scout %d; if Gold runs out, a unit deserts. A Market adds +%d.\nThis turn: %s" % [p.gold, GameState.ARMY_GOLD, GameState.SCOUT_GOLD, GameState.Buildings.MARKET_GOLD, parts_text(s.gold_parts(p))]],
@@ -2090,6 +2116,12 @@ func draw_resources(font: Font) -> void:
 		["army", str(s.army_power(p)), 0, false, "Army: the total Strength of your units (%d armies, supply %d/%d; %d scouts; %d outposts). The AIs compare armies before demanding or declaring war; %s wants %d+ by turn %d.\nEach army costs %d Gold a turn, each scout %d (now %d a turn)." % [s.army_count(p), s.army_count(p), s.supply_cap(p), p.scout_count(), p.outposts.size(), SunDaughter.NAME, SunDaughter.READY_ARMY, GameSpeed.skoll_arrival(), GameState.ARMY_GOLD, GameState.SCOUT_GOLD, s.army_upkeep(p)]],
 		["land", str(s.land_count(p)), 0, false, "Land: hexes of your territory that aren't ash (%s). On turn %d, Dominion goes to whoever holds the most." % [", ".join(s.ais.filter(func(f): return f.is_alive()).map(func(f): return "%s %d" % [f.name, s.land_count(f)])), GameSpeed.at(GameState.END_TURN)]],
 	]
+
+func draw_resources(font: Font) -> void:
+	if resource_rows_dirty:
+		resource_rows_dirty = false
+		resource_rows = make_resource_rows()
+	var rows := resource_rows
 	ov.draw_style_box(frame_style(SMALL_FRAME_SCALE, 0), RES_RECT)
 	for i in rows.size():
 		var row: Array = rows[i]

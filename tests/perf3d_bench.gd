@@ -3,7 +3,8 @@ extends SceneTree
 # turn 16 with every hex shown, then the renderer's counters at three camera views
 # (the whole map, the default view, close on your city). Prints draw calls, objects,
 # triangles (in view and in the shadow pass), video memory, nodes, and the CPU and
-# GPU time of a frame. Run before and after a performance change and compare.
+# GPU time of a frame. Run with --headless, "frame" is the time scripts and the engine
+# take a frame without drawing (what the Monitors tab calls Process). Run before and after a performance change and compare.
 # Frame times only mean something on a real graphics card; the counts mean the same anywhere.
 # Run: xvfb-run -a -s "-screen 0 1920x1080x24" godot --resolution 1920x1080 --script tests/perf3d_bench.gd
 # QUALITY=low|medium|high picks the graphics quality (graphics.gd; default high).
