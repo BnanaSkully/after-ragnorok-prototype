@@ -374,6 +374,7 @@ func player_declare_war(defending := false) -> void:
 	if defending:
 		remember("Turn %d: you declared war on %s to defend your ally. Trust %+d." % [game.turn, other.name, TRUST_DEFENDED_WAR])
 		return
+	game.court.record(game.player, "declared war on the %s" % other.name)
 	for r in game.relations:
 		if r != self and r.other.is_alive():
 			r.change_trust(TRUST_WARMONGER)
@@ -390,8 +391,10 @@ func rival_declare_war(why: String) -> void:
 		pact_turns_left = 0
 		rival_broken_oaths += 1
 		rival.favour = clampi(rival.favour + RIVAL_BROKEN_OATH_FAVOUR, 0, SunDaughter.MAX_FAVOUR)
+		game.court.record(rival, "broke their %s and made war on you" % pact_word())
 		remember("Turn %d: %s BROKE THEIR %s and DECLARED WAR on you (%s)." % [game.turn, rival.name, pact_word().to_upper(), why])
 	else:
+		game.court.record(rival, "made war on you")
 		remember("Turn %d: %s DECLARED WAR on you (%s)." % [game.turn, rival.name, why])
 	game.player_attacked(rival)
 
@@ -421,6 +424,7 @@ func break_pact() -> void:
 	oathbreaker_until = game.turn + mind().oathbreaker_turns() # (Nuada never forgets: twice as long)
 	var p: Faction = game.player
 	p.favour = clampi(p.favour + BROKEN_OATH_FAVOUR, 0, SunDaughter.MAX_FAVOUR)
+	game.court.record(p, "broke an oath with the %s" % other.name)
 	remember("Turn %d: YOU BROKE YOUR %s with %s. Trust %+d. %s Favour %+d." % [game.turn, pact_word().to_upper(), other.name, TRUST_BROKEN, SunDaughter.NAME.capitalize(), BROKEN_OATH_FAVOUR])
 
 # Called at the end of every turn.

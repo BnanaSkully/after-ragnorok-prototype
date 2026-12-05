@@ -382,6 +382,8 @@ func attacked_by(u: Unit) -> void:
 # deliberate (combined) attack, not his own recklessness.
 func wound(amount: int, by: Faction = null, hunted := false) -> void:
 	wounds += amount
+	if amount > 0:
+		game.court.wounded_skoll(by) # valour: the Shieldbearer of Sunna's Court
 	if is_mortal() and hunted:
 		if wounds >= strength:
 			game.add_message("Sköll falls! The wolf is dead.")

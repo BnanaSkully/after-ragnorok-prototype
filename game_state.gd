@@ -124,6 +124,7 @@ var skoll: Skoll
 var rifts: Rifts # the rifts in the void Sköll comes through (rifts.gd)
 var relations: Array[Diplomacy] = [] # the player's relationship with each AI faction
 var minds: Array[AIMind] = [] # each AI people's leader, personality and current goal (ai_mind.gd)
+var court: Court # Sunna's Court: gifts, whispers, petitions, positions and her trial (court.gd)
 var diplomacy_action_used := false # the player's one diplomatic action this turn (shared)
 var diplomacy_log: Array[String] = [] # what the factions remember, newest last
 const DIPLOMACY_LOG_SIZE := 5
@@ -177,6 +178,7 @@ func _init(game_speed := GameSpeed.Speed.SHORT, map_kind := MapType.CLASSIC) -> 
 		terrain = Terrain.generate(ais.map(func(f): return f.city_pos))
 	skoll = Skoll.new(self)
 	rifts = Rifts.new(self)
+	court = Court.new(self)
 	player.is_player = true
 	factions.append(player)
 	for f in ais:
@@ -279,6 +281,8 @@ func end_turn() -> void:
 	ai_wars_turn()
 	for f in ais:
 		ai_take_turn(f)
+	for f in ais:
+		court.ai_turn(f) # every AI plays Sunna's Court too (court.gd)
 	turn += 1
 	grow_roots() # (the island map: roots of Yggdrasil reach out over the water)
 	if daughter.not_fallen() and turn >= GameSpeed.meteor_turn():
@@ -322,6 +326,8 @@ func end_turn() -> void:
 	judge_readiness()
 	rival_claims()
 	check_daughter_leaving()
+	court.update_voice()
+	court.check_trial() # a rival she trusts more than her protector: her trial, or she leaves
 	for f in ais:
 		ai_build(f)
 	for r in relations:
@@ -1382,6 +1388,7 @@ func ai_declare_war(a: Faction, b: Faction, why := "") -> void:
 	if tribute_bound(a, b):
 		return
 	ai_war_since[pair_key(a, b)] = turn
+	court.record(a, "declared war on the %s" % b.name)
 	add_message("The %s declared war on the %s%s." % [a.name, b.name, " (%s)" % why if why != "" else ""])
 	# Your ally was attacked: your oath says you join the war. You decide (pop-up).
 	var r := relation(b)
@@ -1409,6 +1416,7 @@ func player_attacked(aggressor: Faction) -> void:
 			r.pact_turns_left = 0
 			r.rival_broken_oaths += 1
 			ally.favour = clampi(ally.favour + Diplomacy.RIVAL_BROKEN_OATH_FAVOUR, 0, SunDaughter.MAX_FAVOUR)
+			court.record(ally, "abandoned their %s with you" % r.pact_word())
 			remember("Turn %d: the %s BROKE THEIR %s: too afraid of the %s to join your war." % [turn, ally.name, r.pact_word().to_upper(), aggressor.name])
 		else:
 			ai_war_since[pair_key(ally, aggressor)] = turn
@@ -1550,6 +1558,7 @@ func make_tributary(f: Faction, conqueror: Faction) -> void:
 	if conqueror.overlord == f.name:
 		conqueror.overlord = ""
 	f.overlord = conqueror.name
+	court.record(conqueror, "made %s their tributary" % ("you" if f == player else "the " + f.name))
 	if daughter.shelters_with(f):
 		daughter.join(conqueror) # she goes with the city's new overlord
 		add_message("%s carried %s off from %s. They call her %s." % ["You" if conqueror == player else "The " + conqueror.name, SunDaughter.NAME, "your city" if f == player else "the %s city" % f.name, SunDaughter.claim_name(conqueror)])
@@ -1661,6 +1670,8 @@ func option_problem(effects: Dictionary) -> String:
 		return "her Favour is already at its highest"
 	if effects.has("guard_turns") and guard_unit() == null:
 		return "you have no army unit"
+	if effects.get("meet_trial", false) and court.trial_problem() != "":
+		return court.trial_problem()
 	return ""
 
 # The army unit that stands watch for an event: the one in the city, or the nearest to it.
@@ -1722,6 +1733,10 @@ func apply_effects(effects: Dictionary) -> void:
 			g.moves = 0
 	if effects.has("her_favour"): # granting or refusing Sunna's request
 		daughter.change_favour(player, effects["her_favour"])
+	if effects.get("refused_request", false):
+		court.protector_refused(player) # Her Voice may answer it instead
+	if effects.get("meet_trial", false) and court.trial_problem() == "":
+		court.pass_trial()
 	if effects.has("spoil"):
 		player.food = maxi(0, player.food - effects["spoil"])
 	if effects.has("trust_all"):
@@ -1736,6 +1751,27 @@ func apply_effects(effects: Dictionary) -> void:
 			reveal_area(player, f.city_pos, 2)
 			add_message("He leads your mapmakers to where the %s landed." % f.name)
 
+# --- Sunna's Court: the player's court action (court.gd) ---------------------------
+func player_court_gift() -> void:
+	var m := court.gift(player)
+	if m != "":
+		add_message(m)
+
+func player_court_whisper(target_name: String, lie: bool) -> void:
+	var m := court.whisper(player, faction_named(target_name), lie)
+	if m != "":
+		add_message(m)
+
+func player_court_petition() -> void:
+	var m := court.petition(player)
+	if m != "":
+		add_message(m)
+
+# Meet her trial from the Sunna panel (the pop-up can also be answered "Not yet").
+func player_meet_trial() -> void:
+	if court.trial_problem() == "":
+		court.pass_trial()
+
 # Sunna asks something of you every REQUEST_GAP turns while you shelter her.
 func maybe_sunna_request() -> void:
 	if turn >= next_request_turn and daughter.state == SunDaughter.State.SHELTERED and daughter.holder != null and daughter.holder != player:
@@ -1747,6 +1783,7 @@ func maybe_sunna_request() -> void:
 			daughter.change_favour(ai, SunDaughter.REQUEST_GRANTED)
 		else:
 			daughter.change_favour(ai, SunDaughter.REQUEST_REFUSED)
+			court.protector_refused(ai) # Her Voice may answer it instead
 		return
 	if not daughter.shelters_with(player):
 		next_request_turn = maxi(next_request_turn, turn + 1)
@@ -1759,7 +1796,7 @@ func maybe_sunna_request() -> void:
 	grant["her_favour"] = SunDaughter.REQUEST_GRANTED
 	pending_choices.append({"title": r["title"], "text": r["text"], "options": [
 		{"label": "%s: her Favour %+d" % [r["grant"], SunDaughter.REQUEST_GRANTED], "effects": grant, "result": "Sunna smiles."},
-		{"label": "Refuse: her Favour %+d" % SunDaughter.REQUEST_REFUSED, "effects": {"her_favour": SunDaughter.REQUEST_REFUSED}, "result": "Sunna turns away."},
+		{"label": "Refuse: her Favour %+d" % SunDaughter.REQUEST_REFUSED, "effects": {"her_favour": SunDaughter.REQUEST_REFUSED, "refused_request": true}, "result": "Sunna turns away."},
 	]})
 
 # From RISE_TURN: if she shelters with a faction that has earned RISE_FAVOUR,

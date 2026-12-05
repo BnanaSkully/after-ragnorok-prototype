@@ -134,6 +134,15 @@ var sunna_icon: Control
 var sunna_status: Label
 var sunna_rise: Label
 var sunna_requests: Label
+var court_positions: Label # Sunna's Court (court.gd): who holds which position,
+var court_moods: Label # ...how she feels toward each people (a mood, never a number),
+var gift_button: Button # ...the court actions,
+var whisper_button: Button
+var petition_button: Button
+var trial_label: Label # ...and her trial, when you must meet one
+var trial_button: Button
+var whisper_panel: PanelContainer # Whisper...: a true deed or a lie about each rival
+var whisper_box: VBoxContainer
 var chronicle_label: Label
 var chronicle_scroll: ScrollContainer
 var new_game_button: Button
@@ -196,8 +205,9 @@ func _ready() -> void:
 	build_deal_ui()
 	build_city_ui()
 	build_trade_ui()
+	build_whisper_ui()
 	build_crossing_ui()
-	for panel in [offer_panel, choice_panel, deal_panel, city_panel, trade_panel]:
+	for panel in [offer_panel, choice_panel, deal_panel, city_panel, trade_panel, whisper_panel]:
 		panel.add_theme_stylebox_override("panel", frame_style(PANEL_FRAME_SCALE, 40.0))
 	for heading in [offer_heading, choice_heading, deal_heading]:
 		heading.add_theme_font_override("font", title_font)
@@ -684,11 +694,24 @@ func build_sunna_panel() -> void:
 	sunna_status = text_label(13)
 	sunna_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(sunna_status)
+	box.add_child(heading_label("HER COURT", 13))
+	court_positions = text_label(13)
+	box.add_child(court_positions)
+	court_moods = text_label(13, Color(0.8, 0.78, 0.7))
+	box.add_child(court_moods)
+	var actions := buy_row(box)
+	gift_button = panel_button("Gift", on_court_gift, actions, 13)
+	whisper_button = panel_button("Whisper...", on_open_whisper, actions, 13)
+	petition_button = panel_button("Petition", on_court_petition, actions, 13)
+	var trial_row := buy_row(box)
+	trial_label = text_label(13, GOLD)
+	trial_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	trial_row.add_child(trial_label)
+	trial_button = panel_button("Meet it", on_meet_trial, trial_row, 13)
 	box.add_child(heading_label("TO RISE", 13))
 	sunna_rise = text_label(13)
 	box.add_child(sunna_rise)
-	box.add_child(heading_label("HER REQUESTS", 13))
-	sunna_requests = text_label(13)
+	sunna_requests = text_label(13, Color(0.8, 0.78, 0.7))
 	box.add_child(sunna_requests)
 
 func update_sunna_panel() -> void:
@@ -696,24 +719,125 @@ func update_sunna_panel() -> void:
 	var p := s.player
 	var daughter := s.daughter
 	sunna_status.text = sunna_line()
+	update_court()
 	var rise: Array[String] = []
 	if daughter.is_risen() or daughter.is_swallowed():
 		rise.append("It is too late for that." if daughter.is_swallowed() else "She has risen.")
 	else:
-		rise.append("From turn %d, her protector needs:" % GameSpeed.at(GameState.RISE_TURN))
-		rise.append("• her Favour %d+ (feeding your people raises it only to %d)" % [SunDaughter.RISE_FAVOUR, SunDaughter.FED_FAVOUR_CAP])
-		rise.append("• another people to recognise her (Trust %d+ or an oath)" % SunDaughter.RECOGNISE_TRUST)
-		rise.append("• her city to hold against one of Sköll's attacks")
+		var needs := "From turn %d her protector needs her Favour %d+ (feeding and gifts raise it only to %d), another people to recognise her (Trust %d+ or an oath), and her city to hold against Sköll." % [GameSpeed.at(GameState.RISE_TURN), SunDaughter.RISE_FAVOUR, SunDaughter.FED_FAVOUR_CAP, SunDaughter.RECOGNISE_TRUST]
+		sunna_rise.tooltip_text = needs
+		sunna_rise.mouse_filter = Control.MOUSE_FILTER_PASS
 		if daughter.holder == p:
 			var missing := s.rise_missing(p)
-			rise.append("Still missing: %s." % ", ".join(missing) if not missing.is_empty() else "You have all three.")
-		if daughter.holder == p and s.turn < GameSpeed.skoll_arrival():
-			rise.append("For turn %d she wants: defence %d/%d, army %d/%d." % [GameSpeed.skoll_arrival(), s.city_defence(p), SunDaughter.READY_DEFENCE, s.army_power(p), SunDaughter.READY_ARMY])
+			rise.append("From turn %d. Still missing: %s." % [GameSpeed.at(GameState.RISE_TURN), ", ".join(missing)] if not missing.is_empty() else "You have all three.")
+			if s.turn < GameSpeed.skoll_arrival():
+				rise.append("For turn %d she wants: defence %d/%d, army %d/%d." % [GameSpeed.skoll_arrival(), s.city_defence(p), SunDaughter.READY_DEFENCE, s.army_power(p), SunDaughter.READY_ARMY])
+		else:
+			rise.append(needs)
 	sunna_rise.text = "\n".join(rise)
 	if daughter.holder == p and daughter.state == SunDaughter.State.SHELTERED:
-		sunna_requests.text = "Every %d turns from turn %d she asks something of you (next: turn %d). Grant it: Favour %+d. Refuse: %+d." % [GameSpeed.span(SunDaughter.REQUEST_GAP), GameSpeed.at(SunDaughter.REQUEST_FROM), maxi(s.next_request_turn, s.turn), SunDaughter.REQUEST_GRANTED, SunDaughter.REQUEST_REFUSED]
+		sunna_requests.text = "Her requests: every %d turns from turn %d (next: turn %d). Grant: Favour %+d. Refuse: %+d." % [GameSpeed.span(SunDaughter.REQUEST_GAP), GameSpeed.at(SunDaughter.REQUEST_FROM), maxi(s.next_request_turn, s.turn), SunDaughter.REQUEST_GRANTED, SunDaughter.REQUEST_REFUSED]
 	else:
 		sunna_requests.text = "She asks things only of the people who shelter her."
+	sunna_requests.visible = daughter.holder == p and daughter.state == SunDaughter.State.SHELTERED
+
+# Sunna's Court in the Sunna panel: positions, her moods, your one court action
+# a turn, and her trial.
+func update_court() -> void:
+	var s := state
+	var c := s.court
+	var p := s.player
+	var open := c.is_open()
+	var names := func(f): return "nobody" if f == null else ("you" if f == p else "the " + f.name)
+	court_positions.text = "Protector: %s · Her Voice: %s · Shieldbearer: %s" % [names.call(c.protector()), names.call(c.voice_faction()), names.call(c.shieldbearer())]
+	court_positions.tooltip_text = "Protector: shelters her. Her Voice: the people she trusts most after her protector (Favour warm or better); may answer a request her protector refuses, for her Favour. Shieldbearer: whoever wounded Sköll most often lately; fighting him in her name raises her Favour."
+	court_positions.mouse_filter = Control.MOUSE_FILTER_PASS
+	var moods: Array[String] = []
+	for f in s.factions:
+		if f.is_alive():
+			moods.append("%s %s" % ["you" if f == p else f.name, Court.mood(f.favour)])
+	court_moods.text = ("How she feels: " + ", ".join(moods) + ".") if not s.daughter.not_fallen() else "Nobody knows of a new sun yet."
+	var playing: bool = s.can_act() and not modal_open() and open
+	var problem := c.gift_problem(p)
+	gift_button.text = "Gift (%d Gold)" % Court.gift_cost()
+	gift_button.disabled = not playing or problem != ""
+	gift_button.tooltip_text = "Send her gifts: her Favour toward you +%d (gifts alone raise it only to %s). One court action a turn." % [Court.GIFT_FAVOUR, Court.mood(Court.GIFT_CAP)] + ("" if problem == "" else "\nNot now: %s." % problem)
+	whisper_button.disabled = not playing or not c.can_act(p)
+	whisper_button.tooltip_text = "Remind her of something real a rival did (their standing with her falls), or tell her a lie (she believes it %d%% of the time; if not, she thinks less of you, and they hear of it)." % roundi(Court.LIE_CHANCE * 100)
+	problem = c.petition_problem(p)
+	petition_button.disabled = not playing or problem != ""
+	petition_button.tooltip_text = "Ask for her blessing: +%d Food, +%d Industry. Only when she is warm toward you, once every %d turns." % [GameSpeed.cost(Court.PETITION_FOOD), GameSpeed.cost(Court.PETITION_INDUSTRY), GameSpeed.span(Court.PETITION_GAP)] + ("" if problem == "" else "\nNot now: %s." % problem)
+	var mine: bool = c.trial_on() and c.trial["holder"] == p.name
+	trial_label.visible = c.trial_on()
+	trial_button.visible = mine
+	if c.trial_on():
+		if mine:
+			trial_label.text = "HER TRIAL: %s (%s) by turn %d, or she goes to the %s." % [c.trial["text"], Court.price_text(c.trial["cost"]), c.trial["until"], c.trial["rival"]]
+		else:
+			trial_label.text = "Her trial: the %s must keep her by turn %d, or she goes to %s." % [c.trial["holder"], c.trial["until"], "you" if c.trial["rival"] == p.name else "the " + c.trial["rival"]]
+	trial_button.disabled = not s.can_act() or modal_open() or c.trial_problem() != ""
+	trial_button.tooltip_text = "Pay %s now and keep her." % Court.price_text(c.trial["cost"]) if mine else ""
+
+func on_court_gift() -> void:
+	state.player_court_gift()
+	refresh()
+
+func on_court_petition() -> void:
+	state.player_court_petition()
+	refresh()
+
+func on_meet_trial() -> void:
+	state.player_meet_trial()
+	refresh()
+
+# Whisper...: for each rival, remind her of a real deed (if she doesn't know
+# one yet) or tell a lie.
+func build_whisper_ui() -> void:
+	whisper_panel = PanelContainer.new()
+	whisper_panel.position = POPUP_POS
+	whisper_panel.custom_minimum_size = Vector2(540, 0)
+	add_child(whisper_panel)
+	whisper_box = VBoxContainer.new()
+	whisper_box.add_theme_constant_override("separation", 8)
+	whisper_panel.add_child(whisper_box)
+	whisper_panel.visible = false
+
+func on_open_whisper() -> void:
+	for ch in whisper_box.get_children():
+		whisper_box.remove_child(ch)
+		ch.queue_free()
+	var heading := heading_label("WHISPER TO %s" % SunDaughter.NAME.to_upper(), 16)
+	whisper_box.add_child(heading)
+	var info := text_label(14)
+	info.custom_minimum_size = Vector2(500, 0)
+	info.text = "A true thing lowers a rival's standing with her. A lie works only %d%% of the time; if she sees through it, she thinks less of you, and the people you lied about hear of it either way." % roundi(Court.LIE_CHANCE * 100)
+	whisper_box.add_child(info)
+	var c := state.court
+	for f in state.ais:
+		if not f.is_alive():
+			continue
+		var deed := c.fresh_deed(f)
+		var b := panel_button("", on_whisper.bind(f.name, false), whisper_box, 15)
+		if deed.is_empty():
+			b.text = "The %s: she knows nothing new of them" % f.name
+			b.disabled = true
+		else:
+			b.text = "Remind her: the %s %s" % [f.name, deed["text"]]
+		var lie := panel_button("Lie about the %s (%d%%)" % [f.name, roundi(Court.LIE_CHANCE * 100)], on_whisper.bind(f.name, true), whisper_box, 15)
+		lie.disabled = c.whisper_problem(state.player, f, true) != ""
+	panel_button("Say nothing", close_whisper, whisper_box, 15)
+	whisper_panel.visible = true
+	whisper_panel.size = Vector2(540, 0) # (shrinks to fit)
+	for b in all_game_buttons():
+		b.disabled = true
+
+func on_whisper(target: String, lie: bool) -> void:
+	state.player_court_whisper(target, lie)
+	close_whisper()
+
+func close_whisper() -> void:
+	whisper_panel.visible = false
+	refresh()
 
 # --- Chronicle and Settings panels ---------------------------------------------------------
 func build_chronicle_panel() -> void:
@@ -912,14 +1036,14 @@ func hide_popup() -> void:
 
 # The buttons that act in the game (disabled while a deal/trade/city panel is open).
 func all_game_buttons() -> Array[Button]:
-	var list: Array[Button] = [end_turn_button, build_button, scout_button, queue_army_button, queue_scout_button, outpost_button, walls_button, trade_button, view_button]
+	var list: Array[Button] = [end_turn_button, build_button, scout_button, queue_army_button, queue_scout_button, outpost_button, walls_button, trade_button, view_button, gift_button, whisper_button, petition_button, trial_button]
 	for buttons in faction_buttons.values():
 		for b in buttons.values():
 			list.append(b)
 	return list
 
 func modal_open() -> bool:
-	return deal_panel.visible or trade_panel.visible or city_panel.visible
+	return deal_panel.visible or trade_panel.visible or city_panel.visible or whisper_panel.visible
 
 func update_buttons() -> void:
 	var playing: bool = state.can_act() and not modal_open()
@@ -1946,6 +2070,8 @@ func goal_line() -> Array:
 	for m in s.minds: # a people threatening you with war (AIMind: it warns before it strikes)
 		if m.threatens(p):
 			return ["%s threatens war" % m.leader(), Color(1.0, 0.5, 0.35)]
+	if s.court.trial_on() and s.court.trial["holder"] == p.name: # her trial (court.gd): keep her or lose her
+		return ["Her trial: %s by turn %d" % [Court.price_text(s.court.trial["cost"]), s.court.trial["until"]], Color(1.0, 0.8, 0.4)]
 	var need := sunna_need()
 	if need != "":
 		return [need, Color(1.0, 0.88, 0.55)]
@@ -2041,7 +2167,7 @@ func sunna_line() -> String:
 	var note := "Sköll knows: he hunts her city." if skoll.knows_her else "Sköll doesn't know which city."
 	if daughter.holder == player and player.favour <= SunDaughter.WARN_FAVOUR:
 		note = "UNHAPPY: at Favour %d she leaves." % SunDaughter.LEAVE_FAVOUR
-	return "%s %s. %s Her Favour toward you: %d of %d." % ["You shelter" if daughter.holder == player else "The " + daughter.holder.name + " shelter", SunDaughter.NAME, note, player.favour, SunDaughter.MAX_FAVOUR]
+	return "%s %s. %s She feels %s toward you." % ["You shelter" if daughter.holder == player else "The " + daughter.holder.name + " shelter", SunDaughter.NAME, note, Court.mood(player.favour)]
 
 # Her ward of light, for the tooltip and the Sunna panel.
 func ward_text() -> String:
