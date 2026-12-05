@@ -205,3 +205,21 @@ Measured (full suite, 300 games): about 2 hordes rise a game, 0.7 still out on t
 - Cleanup: textures shrunk to 1024 px, ICC profiles stripped, the city scaled to the 0.98 hex with its base at y = 0, the outpost decimated to 15k triangles
 - The archer is the Japanese scout for now; the real scout's concept needs its scarf fixed first (Meshy fuses flying cloth into lumps)
 
+
+## Visual style pass (4 Dec)
+
+- Brief (coordinator, Nathan said go): lighting and post-processing plus one shared palette/material style so the Meshy models and the Blender tile kit look like one game, keeping ash readable.
+- Found: the project was on GL Compatibility, which has no SDFGI/SSAO/SSIL, and its glow turned every multiply overlay (fog memory, territory tints) black. Nathan picked Forward+ (decision card). Compatibility still works: setup_environment only turns glow/SSAO/SSIL on in Forward+.
+- Bug learnt: in Forward+ a BLEND_MODE_MUL overlay multiplies in linear light, so a 0.4 tint darkens like 0.13; tint_overlay now passes tint.linear_to_srgb() there.
+- Tried AgX first: it pushed greens to olive-yellow and made ashen land and living land too alike. ACES (as before) kept them apart.
+- Meshy materials come with metallic 1.0 and a metal map; Palette makes nothing metal.
+
+## Performance pass (5 Dec)
+
+- Brief (coordinator after Nathan's "we probably also need to consider optimising"): measure, cut the cost, keep the look. tests/perf3d_bench.gd: island map, turn 16, whole map shown, 1920x1080, three camera views
+- Found (before): 16.7M triangles on screen and 14.7M more in the shadow pass at the whole-map view; 934 MB of textures. Causes, biggest first: each forest tile drew 12-20 trees of 5,000 triangles each (more than all the rest of the map), with no LODs; split_tufts rebuilt tile meshes through surface_get_arrays, which dropped their LODs and shadow mesh; 125 model textures imported lossless (uncompressed in video memory); Meshy boulders 5,400 triangles each; the sun's shadow map always covered 45 units, so close up it still drew the whole map into it
+- Fixed: tools/optimise_models.py (trees 700 triangles, joined per tile; boulders 900); split_tufts keeps LODs; VRAM compression; shadow reach follows the camera; Settings > Graphics and Anti-aliasing (graphics.gd)
+- After (High): whole map 4.4M triangles (+3.9M shadow), default view 2.8M (+4.5M), city view 0.6M (+3.1M); textures 317 MB (376 with Nathan's boot splash and main merged). Before/after screenshots of the tiles looked the same
+- Anti-aliasing: Nathan's project.godot had MSAA 2D, MSAA 3D, FXAA and TAA all on; now MSAA 3D 2x only (in project.godot and as the in-game default). xr/shaders/enabled was on (compiles XR shader variants for nothing): off. import/blender/enabled=false restored (it had been dropped; a .blend sits in concept_art)
+- Tried and dropped: Low drawing the 3D scene at 75% with AMD FSR 1 (a fine grid pattern over land and water) and a 2048 shadow map on Low (shadow acne stripes)
+- Frame times from the cloud mean nothing (lavapipe draws on the CPU, seconds a frame); the counts are what to compare. On lavapipe Low took about half of High's GPU time

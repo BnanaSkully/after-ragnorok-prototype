@@ -76,6 +76,7 @@ Run a test:
 | court_screenshot.gd | The Sunna panel with the court, her trial pop-up and the Whisper... pop-up (xvfb) |
 | speed_test.gd | game speeds: the helper numbers at Short/Normal/Long, then passive games at each speed (100/40/20): length, endings, Sköll's returns and Strength, ash, armies, Sunna, ms a game. MAP=islands plays them on the island map |
 | active_sunna.gd | not in run_all: full games with a player who chases Sunna's rising (grants her requests, keeps an oath): Dawn with you (target about 15%) |
+| perf3d_bench.gd | not in run_all, needs a window: how much the 3D view asks of the graphics card (draw calls, triangles in view and in shadows, video memory, frame times) on the island map at three camera views. QUALITY=low/medium/high, BENCH_FRAMES=2 in the cloud (lavapipe: `source /opt/lavapipe/use-lavapipe.sh` first; about 4 minutes) |
 | helpers.gd | not a test: shared helpers (answer every pop-up, list landing hexes) |
 
 Screenshot scripts need a virtual screen and an output folder in `S`:
