@@ -33,9 +33,8 @@ const TRUST_DEFENDED_WAR := -2 # them, when you join a war on them to defend you
 const TRUST_JOINED_ALLY := 2 # your ally, when you join its war as you swore to
 const TRUCE_TURNS := 5 # after peace is made, they won't declare war again for this long
 const TRUST_PEACE_MADE := 1
-const RIVAL_WAR_GAP := 4 # it may declare war when its army is this much stronger (and it doesn't trust you)...
-const RIVAL_WAR_HATE := -5 # ...or when its Trust is this low, or it's starving
-const RIVAL_WAR_CHANCE := 0.1 # chance each turn when one of those is true
+# (Its goals decide its wars: ai_mind.gd. RIVAL_WAR_GAP and RIVAL_WAR_CHANCE, the old dice, are gone.)
+const RIVAL_WAR_HATE := -5 # it threatens war, whatever its goal, when its Trust is this low (or it's starving)
 const RIVAL_PEACE_TURNS := 5 # at war this long (or weaker, or afraid of Sköll), it may offer peace
 const RIVAL_PEACE_CHANCE := 0.25
 const ALLY_ABANDON_GAP := -4 # an AI ally breaks its word rather than join a war on someone this much stronger
@@ -56,11 +55,10 @@ const BORDERS_LENGTH := 10 # turns an open-borders agreement lasts
 const RIVAL_BORDERS_TRUST := 1 # an AI offers open borders itself at this Trust or more
 
 # The AI faction's own diplomacy
+const BEFRIEND_OFFER_CHANCE := 0.35 # ...or this often, when its goal is to make you its ally (AIMind)
 const RIVAL_OFFER_CHANCE := 0.15 # chance each turn that it proposes or demands something (per faction; with 3 AIs about 1 turn in 3 has an offer)
 const RIVAL_DEMAND_GAP := 3 # it makes demands when its army is this much stronger
-const RIVAL_BREAK_GAP := 4 # it may break an oath when its army is this much stronger...
-const RIVAL_BREAK_TRUST := 0 # ...but only if its Trust is below this (Nathan, 4 Dec: an ally that trusts you stays loyal)
-const RIVAL_BREAK_CHANCE := 0.25 # ...or when starving, with this chance each turn
+const RIVAL_BREAK_TRUST := 0 # an ally only sets out against you if its Trust is below this (Nathan, 4 Dec: an ally that trusts you stays loyal), or when starving
 const TRUST_ACCEPTED_THEIR_OATH := 1
 const TRUST_REFUSED_THEIR_OATH := -1
 const TRUST_PAID_THEIR_DEMAND := 1
@@ -168,12 +166,21 @@ func accept_chance() -> float:
 	var chance := 0.5 + trust * 0.1
 	if game.turn >= GameSpeed.skoll_howl():
 		chance += 0.2 # the howling makes allies
+	var m := mind()
 	if game.player.units.size() > other.units.size():
-		chance += 0.1 # it respects strength
+		chance += 0.1 * m.strength_weight() # it respects strength (Ares most)
+	if m.befriending_player():
+		chance += 0.2 # it wants you as its ally
+	if m.conquering() == game.player or m.threatens(game.player):
+		chance -= 0.3 # it has other plans for you
 	return clampf(chance, 0.05, 0.95)
 
 func army_power(f: Faction) -> int:
 	return game.army_power(f)
+
+# The AI's mind: its leader, personality and goal (ai_mind.gd).
+func mind() -> AIMind:
+	return game.mind_of(other)
 
 # The chance (0 to 1) that the rival gives in to a demand for "food" or "industry".
 func demand_chance(resource: String) -> float:
@@ -183,7 +190,7 @@ func demand_chance(resource: String) -> float:
 	if owes_you:
 		return 1.0
 	var gap := army_power(game.player) - army_power(rival)
-	return clampf(0.5 + gap * 0.1, 0.05, 0.95)
+	return clampf(0.5 + gap * 0.1 * mind().strength_weight(), 0.05, 0.95) # Ares yields to strength most
 
 func can_demand() -> bool:
 	return not action_used and other.is_alive()
@@ -312,9 +319,11 @@ func can_propose_peace() -> bool:
 func peace_chance() -> float:
 	if owes_you:
 		return 1.0
-	var chance := 0.3 + trust * 0.1 + (army_power(game.player) - army_power(other)) * 0.05
+	var chance := 0.3 + trust * 0.1 + (army_power(game.player) - army_power(other)) * 0.05 * mind().strength_weight()
 	if game.turn >= GameSpeed.skoll_howl():
 		chance += 0.2 # the howling makes enemies think again
+	if mind().conquering() == game.player:
+		chance -= 0.2 # it set out to take your land
 	return clampf(chance, 0.05, 0.95)
 
 # The player's diplomatic action: propose peace. Returns true if accepted.
@@ -409,7 +418,7 @@ func propose_pact() -> bool:
 func break_pact() -> void:
 	pact_turns_left = 0
 	change_trust(TRUST_BROKEN)
-	oathbreaker_until = game.turn + GameSpeed.span(OATHBREAKER_TURNS)
+	oathbreaker_until = game.turn + mind().oathbreaker_turns() # (Nuada never forgets: twice as long)
 	var p: Faction = game.player
 	p.favour = clampi(p.favour + BROKEN_OATH_FAVOUR, 0, SunDaughter.MAX_FAVOUR)
 	remember("Turn %d: YOU BROKE YOUR %s with %s. Trust %+d. %s Favour %+d." % [game.turn, pact_word().to_upper(), other.name, TRUST_BROKEN, SunDaughter.NAME.capitalize(), BROKEN_OATH_FAVOUR])
@@ -424,36 +433,42 @@ func new_turn() -> void:
 			remember("Turn %d: the %s with %s ran its course. Both kept their word. Trust %+d." % [game.turn, pact_word(), other.name, TRUST_KEPT])
 
 # --- The rival's own diplomacy ------------------------------------------------
-# Called at the start of the rival's turn, before its units move: it may
-# declare war on the player. An ally only betrays you when it distrusts you (Trust below RIVAL_BREAK_TRUST) and is much stronger,
-# or starving; anyone else also when it hates you (Trust -5 or less). Never
-# during a truce. Its units can attack at once.
+# Called at the start of the rival's turn, before its units move: it may go
+# to war with the player. Its reasons: its goal (AIMind: it set out to conquer
+# you, or to win Sunna from you), hate (Trust -5 or less), or starving. It never
+# strikes out of nowhere: first it threatens you for a few turns and grows cold
+# (AIMind.ready_to_strike); if its reason goes away, it steps back. An ally
+# only turns on you when it distrusts you (Trust below RIVAL_BREAK_TRUST; Nathan,
+# 4 Dec) or is starving, and an honourable leader hardly ever. Never during a
+# truce. Its units can attack at once.
 func rival_consider_war() -> void:
-	if at_war or in_truce() or not other.is_alive() or not game.player.is_alive():
+	var m := mind()
+	if at_war or in_truce() or not other.is_alive() or not game.player.is_alive() or game.tribute_bound(other, game.player):
+		if m.threatens(game.player):
+			m.threat = "" # (the war came, or a truce or tribute ended the threat)
 		return
-	if game.tribute_bound(other, game.player):
-		return # overlord and tributary: only an uprising (GameState.ai_rebellions)
 	var rival: Faction = other
-	var gap := army_power(rival) - army_power(game.player)
 	var starving: bool = rival.food <= 0 and game.food_change(rival) < 0
 	var why := ""
 	if pact_active():
-		if gap >= RIVAL_BREAK_GAP and trust < RIVAL_BREAK_TRUST:
-			why = "their army outgrew yours and they distrust you"
-		elif starving:
+		if trust < RIVAL_BREAK_TRUST:
+			why = m.wants_war_on(game.player)
+		if why == "" and starving:
 			why = "they were starving"
-		if why != "" and randf() < RIVAL_BREAK_CHANCE:
-			rival_declare_war(why)
-		return
-	if trust <= RIVAL_WAR_HATE:
+	elif trust <= RIVAL_WAR_HATE:
 		why = "they despise you"
-	elif gap >= RIVAL_WAR_GAP and trust < 2:
-		why = "their army is far stronger"
-	elif game.daughter.shelters_with(game.player) and trust < 2 and gap >= 0:
-		why = "they want %s back, their lost sun" % SunDaughter.claim_name(rival)
-	elif starving:
-		why = "they are starving and want your stores"
-	if why != "" and randf() < RIVAL_WAR_CHANCE:
+	else:
+		why = m.wants_war_on(game.player)
+		if why != "" and m.wants_sunna() and trust >= 2:
+			why = "" # it wants her, but not enough to fight a people it trusts
+		if why == "" and starving:
+			why = "they are starving and want your stores"
+	if why == "":
+		if m.threatens(game.player):
+			m.lift_threat()
+		return
+	if m.ready_to_strike(game.player, why) and (not pact_active() or randf() < m.break_oath_chance()):
+		m.threat = ""
 		rival_declare_war(why)
 
 # Called at the start of the player's turn: the rival may propose an oath or
@@ -477,20 +492,23 @@ func rival_make_offer() -> void:
 		if (gap < 0 or afraid or game.turn - war_since >= GameSpeed.span(RIVAL_PEACE_TURNS)) and randf() < RIVAL_PEACE_CHANCE:
 			pending = {"type": "peace"}
 		return
-	if randf() >= RIVAL_OFFER_CHANCE:
+	var m := mind()
+	var hostile := m.conquering() == player or m.threatens(player)
+	var offer_chance := BEFRIEND_OFFER_CHANCE if m.befriending_player() else RIVAL_OFFER_CHANCE
+	if randf() >= offer_chance:
 		return
 	# You hold the sun they believe is theirs: they may demand her.
-	if game.daughter.shelters_with(player) and game.turn >= GameSpeed.at(SunDaughter.TRADE_TURN) and game.daughter_value(rival) >= SunDaughter.CLAIM_VALUE_MIN and gap >= 0 and randf() < SunDaughter.CLAIM_DEMAND_CHANCE:
+	if game.daughter.shelters_with(player) and game.turn >= GameSpeed.at(SunDaughter.TRADE_TURN) and game.daughter_value(rival) >= SunDaughter.CLAIM_VALUE_MIN and gap >= 0 and (m.wants_sunna() or randf() < SunDaughter.CLAIM_DEMAND_CHANCE):
 		pending = {"type": "claim"}
 		return
 	# Trusting enough, and borders still closed: it may offer to open them.
-	if not borders_open() and trust >= RIVAL_BORDERS_TRUST and randf() < 0.4:
+	if not hostile and not borders_open() and trust >= RIVAL_BORDERS_TRUST and randf() < 0.4:
 		pending = {"type": "borders"}
 		return
-	if not pact_active() and not is_oathbreaker() and not game.tribute_bound(rival, player) and (afraid or gap < 0 or trust >= 2):
+	if not hostile and not pact_active() and not is_oathbreaker() and not game.tribute_bound(rival, player) and (afraid or gap < 0 or trust >= 2 or m.befriending_player()):
 		pending = {"type": "oath"}
 		return
-	if gap >= RIVAL_DEMAND_GAP:
+	if not m.befriending_player() and (gap >= RIVAL_DEMAND_GAP or (hostile and gap >= 1)):
 		var options: Array[String] = []
 		for resource in ["food", "industry"]:
 			if player.get(resource) >= DEMAND_AMOUNT:
@@ -601,7 +619,78 @@ func answer(accept: bool) -> void:
 			remember("Turn %d: you refused %s's demand of %d %s. Trust %+d." % [game.turn, rival.name, DEMAND_AMOUNT, resource.capitalize(), TRUST_REFUSED_THEIR_DEMAND])
 
 func change_trust(amount: int) -> void:
+	var before := trust
 	trust = clampi(trust + amount, TRUST_MIN, TRUST_MAX)
+	check_mood(before)
+
+# --- Opinion as a mood (GDD: "opinions are felt, not shown as numbers") -------------
+# Under the hood it is still Trust (-10 to 10). On screen it is an opinion
+# from -100 (hate) to 100 (liking), shown as a bar and a mood word, never a
+# number. There is a marker every 25 (-75, -50, -25, 0, 25, 50, 75). A message
+# comes only when the opinion crosses a marker other than the one it last
+# spoke at, so after a message it must move a whole 25 before the next one and
+# never spams back and forth around a line (GDD "messages only at thresholds").
+const MOOD_STEP := 25
+var mood_marker := 0 # the marker its last mood message was about (it starts on 0)
+
+func opinion() -> int:
+	return trust * 10
+
+func mood_word() -> String:
+	var op := opinion()
+	if op >= 75:
+		return "devoted"
+	if op >= 50:
+		return "friendly"
+	if op >= 25:
+		return "warm"
+	if op > -25:
+		return "wary"
+	if op > -50:
+		return "cold"
+	if op > -75:
+		return "hostile"
+	return "hateful"
+
+static func mood_band(op: int) -> int:
+	return floori(op / float(MOOD_STEP)) # between markers: band b lies from b*25 up to (b+1)*25
+
+# Called whenever Trust changes: was a marker crossed?
+func check_mood(before: int) -> void:
+	var b0 := mood_band(before * 10)
+	var b1 := mood_band(opinion())
+	if b0 == b1:
+		return
+	var up := b1 > b0
+	var crossed := b1 * MOOD_STEP if up else (b1 + 1) * MOOD_STEP # the farthest marker passed
+	if crossed == mood_marker:
+		return
+	mood_marker = crossed
+	var who := mind().leader() if mind() != null else "The " + other.name
+	var line := ""
+	if up:
+		if crossed >= 75:
+			line = "%s would stand with you against anything."
+		elif crossed >= 50:
+			line = "%s now counts you a friend."
+		elif crossed >= 25:
+			line = "%s warms to you."
+		elif crossed >= 0:
+			line = "%s no longer holds a grudge against you."
+		else:
+			line = "%s's anger toward you cools a little."
+	else:
+		if crossed <= -75:
+			line = "%s hates you."
+		elif crossed <= -50:
+			line = "%s will not forget this."
+		elif crossed <= -25:
+			line = "%s grows cold toward you."
+		elif crossed <= 0:
+			line = "%s no longer thinks well of you."
+		else:
+			line = "%s's warmth toward you fades."
+	game.add_message((line % who) + " (%s)" % other.name)
 
 # Shown at the bottom of the screen and kept in the diplomacy memory.
 func remember(event: String) -> void:

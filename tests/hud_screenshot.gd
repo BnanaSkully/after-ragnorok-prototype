@@ -49,8 +49,8 @@ func _initialize() -> void:
 	while s.turn <= 15 and not s.game_over:
 		H.answer_choices(s)
 		s.end_turn()
-		if s.turn < 15 and s.has_pending_offer(): s.pending_relation().answer(false)
-		if s.turn < 15: H.answer_choices(s)
+		if s.turn <= 15 and s.has_pending_offer(): s.pending_relation().answer(false)
+		if s.turn <= 15: H.answer_choices(s)
 		s.reveal_area(s.player, s.player.city_pos, mini(2 + int(s.turn / 3.0), 7))
 		s.update_sight()
 	print("turn %d, waiting %s, chronicle %d entries" % [s.turn, s.is_waiting(), m.chronicle.size()])
