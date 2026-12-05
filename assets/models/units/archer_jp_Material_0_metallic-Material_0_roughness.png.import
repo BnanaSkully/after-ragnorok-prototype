@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://depdy2ry1kulb"
-path="res://.godot/imported/archer_jp_Material_0_metallic-Material_0_roughness.png-51452aaceb999f0915903fdf3202fe31.ctex"
+path.s3tc="res://.godot/imported/archer_jp_Material_0_metallic-Material_0_roughness.png-51452aaceb999f0915903fdf3202fe31.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0f98d53db6ddde3d5e632d834b9e4169"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/units/archer_jp_Material_0_metallic-Material_0_roughness.png"
-dest_files=["res://.godot/imported/archer_jp_Material_0_metallic-Material_0_roughness.png-51452aaceb999f0915903fdf3202fe31.ctex"]
+dest_files=["res://.godot/imported/archer_jp_Material_0_metallic-Material_0_roughness.png-51452aaceb999f0915903fdf3202fe31.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

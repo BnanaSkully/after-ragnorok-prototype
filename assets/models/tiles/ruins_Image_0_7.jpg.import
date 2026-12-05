@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bl7hsv5mcbogi"
-path="res://.godot/imported/ruins_Image_0_7.jpg-d7afd74ef931813786babb1475eb71b4.ctex"
+path.s3tc="res://.godot/imported/ruins_Image_0_7.jpg-d7afd74ef931813786babb1475eb71b4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9dce80cf621a745a7aabecc15c231e23"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/ruins_Image_0_7.jpg"
-dest_files=["res://.godot/imported/ruins_Image_0_7.jpg-d7afd74ef931813786babb1475eb71b4.ctex"]
+dest_files=["res://.godot/imported/ruins_Image_0_7.jpg-d7afd74ef931813786babb1475eb71b4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

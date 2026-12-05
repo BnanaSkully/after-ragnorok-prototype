@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dj826xgb26tta"
-path="res://.godot/imported/plains_c_texture_0.jpg-7ca47f2b3eebc8b047c2de53538c33fb.ctex"
+path.s3tc="res://.godot/imported/plains_c_texture_0.jpg-7ca47f2b3eebc8b047c2de53538c33fb.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a032d8bcc24f93d6fa6eacda082eb192"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tiles/plains_c_texture_0.jpg"
-dest_files=["res://.godot/imported/plains_c_texture_0.jpg-7ca47f2b3eebc8b047c2de53538c33fb.ctex"]
+dest_files=["res://.godot/imported/plains_c_texture_0.jpg-7ca47f2b3eebc8b047c2de53538c33fb.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
