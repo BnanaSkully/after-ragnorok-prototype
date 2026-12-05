@@ -63,7 +63,7 @@ const FAR_RIDGE_MARGIN := Vector2(14.0, 12.0) # how far beyond the board's edge 
 const FAR_RIDGE_DROP := -3.5
 # Far ridges are painted dark, close to the background, so they read as shapes in the
 # dark and never pull the eye from the board (their own colours lit up pale blue).
-const FAR_RIDGE_COLOURS := {"Far rock": Color(0.05, 0.06, 0.08), "Far snow": Color(0.13, 0.14, 0.17)}
+const FAR_RIDGE_COLOURS := Palette.FAR_RIDGE_COLOURS
 # Mountains are built from peak props on a plain basalt hex base, so neighbouring
 # mountain hexes join into ranges (see make_mountain). Peaks: base at y = 0, sized in hex units.
 # Nathan's outpost prop (base at y = 0, sized in hex units), at the back of its hex so a
@@ -106,12 +106,12 @@ const TILE_MODEL_RADIUS := 0.98 # made for hexes 1.0 apart (centre to corner), s
 # ground never gives away a hidden rift).
 const ASHEN_RIFT_RANGE := 2
 const LIVING_MODELS := {Terrain.Type.PLAINS: "plains_living", Terrain.Type.FOREST: "forest_living", Terrain.Type.HILLS: "hills_living"}
-const DEAD_LAND_TINT := Color(0.62, 0.6, 0.6) # dead land (under ash) is the ashen look, greyed further
-const ASH_TINT := Color(0.6, 0.52, 0.42) # the ashen plains and forest: warm charcoal, not icy (Nathan, v13)
+const DEAD_LAND_TINT := Palette.DEAD_LAND_TINT # anything else under ash, greyed further (colours: palette.gd)
+const ASH_TINT := Palette.ASH_TINT # the ashen plains and forest: warm charcoal, not icy (Nathan, v13)
 # The grass tufts in the tile files carry no colour (Blender's colour didn't export), so
 # they showed pure white ("glints"). Painted here until the files carry their own colour.
 const TUFT_VISIBLE_DISTANCE := 15.0 # grass tufts are hidden beyond this camera distance (they shimmered far away)
-const TUFT_COLOURS := {"Plains tuft": Color(0.36, 0.4, 0.22), "Ash tuft": Color(0.4, 0.39, 0.37)}
+const TUFT_COLOURS := Palette.TUFT_COLOURS
 const MODEL_GROUND := 0.39 # how high the ground is on the models (units and banners stand on it)
 const CITY_UNIT_OFFSET := Vector3(0.0, 0, 0.92) # a unit in its city stands in front of the longhouse, toward the camera, clear of its wall and ring (0.5 hid it inside, 0.78 overlapped the wall; the hex corner is at 0.98)
 const WARRIOR := preload("res://assets/models/units/warrior.glb")
@@ -142,7 +142,7 @@ const UNIT_RING_RADIUS := 0.34 # the glowing ring in the owner's colour under ev
 const UNIT_RING_GLOW := 1.4
 const CITY_RING_RADIUS := 0.92 # the glowing ring round every city hex you've found
 const CITY_RING_GLOW := 1.2
-const CITY_LIGHT_COLOUR := Color(1.0, 0.68, 0.38) # warm firelight at each settlement
+const CITY_LIGHT_COLOUR := Palette.CITY_LIGHT_COLOUR # warm firelight at each settlement
 const CITY_LIGHT_ENERGY := 2.0
 const CITY_LIGHT_RANGE := 2.6
 const PEAK_DULL := 0.56 # mountain snow: albedo x0.56 (0.7, then 20% less, Nathan v13) and a little greyer, so it doesn't sparkle
@@ -243,7 +243,9 @@ var skoll_scale := 1.0 # his size on the map (set in build_skoll)
 var skoll_vanish := 0.0 # seconds he has been sinking away after being beaten
 
 func _ready() -> void:
-	$Sun.rotation_degrees = Vector3(-50, -30, 0) # low sun from the upper left, for shadows
+	$Sun.rotation_degrees = Palette.SUN_ANGLE # a warm low sun from the upper left: long soft shadows
+	$Fill.rotation_degrees = Palette.FILL_ANGLE # cool light from the other side, in place of light bounced off the sky
+	setup_environment()
 	build_meshes()
 	build_board()
 	build_water()
@@ -264,6 +266,17 @@ func _ready() -> void:
 		if count > 0:
 			cam_target = sum / count + Vector3(3.0, 0.0, 0.0)
 	place_camera()
+
+# Glow (bloom on embers, rings and firelight), ambient occlusion (SSAO: soft shade where
+# things meet the ground) and bounced light (SSIL) only in the Forward+ renderer. In the
+# Compatibility renderer glow turns every multiply overlay black (fog memory, territory
+# tints), and SSAO/SSIL don't exist there, so it keeps the rest of the look without them.
+func setup_environment() -> void:
+	var env: Environment = $Environment.environment
+	var high := RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.glow_enabled = high
+	env.ssao_enabled = high
+	env.ssil_enabled = high
 
 # --- Hex positions: the same layout as hex_view_2d.gd (pointy-top, offset rows) ---
 func cell_position(cell: Vector2i) -> Vector3:
@@ -617,6 +630,7 @@ func show_shore(mi: MeshInstance3D, c: Vector2i, key: Variant, tint: Color) -> v
 			out.y = 0.0
 			out = out.normalized()
 			var piece: Node3D = shore_scenes[rng.randi_range(0, shore_scenes.size() - 1)].instantiate()
+			Palette.stylise(piece, "rock")
 			piece.position = out * SHORE_OFFSET * HEX_RADIUS + Vector3(0, WATER_LEVEL, 0)
 			piece.rotation.y = atan2(out.x, out.z) # faces out over the water
 			piece.scale = Vector3(rng.randf_range(0.85, 1.1), rng.randf_range(0.85, 1.15), 1.0) * HEX_RADIUS
@@ -688,6 +702,7 @@ func build_backdrop() -> void:
 					if mat != null and FAR_RIDGE_COLOURS.has(mat.resource_name):
 						(part as MeshInstance3D).set_surface_override_material(si, material(FAR_RIDGE_COLOURS[mat.resource_name]))
 			root.add_child(piece)
+	Palette.stylise(root, "rock")
 	for part in root.find_children("*", "GeometryInstance3D", true, false):
 		(part as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -711,10 +726,20 @@ func show_model(mi: MeshInstance3D, key, tint: Color, cell := NO_CELL) -> void:
 		model.name = "Model"
 		model.set_meta("key", key)
 		paint_tufts(model)
+		Palette.stylise(model, model_style(key))
 		mi.add_child(model)
 	var overlay := tint_overlay(tint)
 	for part in model.find_children("*", "GeometryInstance3D", true, false):
 		(part as GeometryInstance3D).material_overlay = overlay
+
+# Which material style (palette.gd) a hex's model gets: its buildings for cities and
+# ruins, rock for mountains, matt land for everything else.
+func model_style(key: Variant) -> String:
+	if is_mountain_key(key):
+		return "rock"
+	if key is String and (key.begins_with("settlement") or key == "ruins"):
+		return "building"
+	return "land"
 
 # A mountain hex: the basalt base, and on it one tall peak alone, or in a range a
 # medium peak in the middle plus a medium or low one on each shared edge it draws.
@@ -882,7 +907,11 @@ func tint_overlay(tint: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_MUL # darkens the model's own colours, like the tint on the code tiles
-		m.albedo_color = tint
+		m.disable_fog = true # fog mixed into a multiply darkens instead of fogging
+		# Forward+ multiplies in linear light, where a tint of 0.4 counts as 0.13: give it the
+		# colour that becomes the tint itself, so fog memory and territory keep their old strength.
+		var linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+		m.albedo_color = tint.linear_to_srgb() if linear else tint
 		overlays[tint] = m
 	return overlays[tint]
 
@@ -1044,6 +1073,7 @@ func update_cities() -> void:
 				model = null
 			if model == null:
 				model = scene.instantiate()
+				Palette.stylise(model, "building")
 				model.set_meta("scene", scene)
 				model.scale = Vector3.ONE * HEX_RADIUS * look.get("outpost_scale", 1.0)
 				model.rotation.y = PI + look.get("outpost_turn", 0.0) # its door toward the middle of the hex
@@ -1213,6 +1243,14 @@ func paint_band(fig: Node3D, col: Color) -> void:
 				sm.shader = UNIT_BAND_SHADER
 				sm.set_shader_parameter("albedo_tex", own.albedo_texture)
 				sm.set_shader_parameter("band_colour", col)
+				if own.normal_enabled and own.normal_texture:
+					sm.set_shader_parameter("normal_tex", own.normal_texture)
+					sm.set_shader_parameter("has_normal", true)
+				var st: Dictionary = Palette.STYLES["unit"] # the shared material style
+				sm.set_shader_parameter("saturation", st["saturation"])
+				sm.set_shader_parameter("grade", st["grade"])
+				sm.set_shader_parameter("roughness_value", st["roughness"])
+				sm.set_shader_parameter("specular_value", st["specular"])
 				band_materials[key] = sm
 			m.set_surface_override_material(i, band_materials[key])
 
@@ -1348,6 +1386,7 @@ func update_markers() -> void:
 # --- Sunna, when she has gone rogue: she walks over the land, lit warm gold --------
 func build_sunna() -> void:
 	sunna = SUNNA_SCENE.instantiate()
+	Palette.stylise(sunna, "unit")
 	add_child(sunna)
 	sunna.scale = Vector3.ONE * SUNNA_HEIGHT / SUNNA_MODEL_HEIGHT
 	sunna_anim = sunna.find_child("AnimationPlayer", true, false)

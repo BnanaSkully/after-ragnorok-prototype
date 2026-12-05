@@ -191,3 +191,11 @@ Measured (full suite, 300 games): about 2 hordes rise a game, 0.7 still out on t
 - Cleanup: textures shrunk to 1024 px, ICC profiles stripped, the city scaled to the 0.98 hex with its base at y = 0, the outpost decimated to 15k triangles
 - The archer is the Japanese scout for now; the real scout's concept needs its scarf fixed first (Meshy fuses flying cloth into lumps)
 
+
+## Visual style pass (4 Dec)
+
+- Brief (coordinator, Nathan said go): lighting and post-processing plus one shared palette/material style so the Meshy models and the Blender tile kit look like one game, keeping ash readable.
+- Found: the project was on GL Compatibility, which has no SDFGI/SSAO/SSIL, and its glow turned every multiply overlay (fog memory, territory tints) black. Nathan picked Forward+ (decision card). Compatibility still works: setup_environment only turns glow/SSAO/SSIL on in Forward+.
+- Bug learnt: in Forward+ a BLEND_MODE_MUL overlay multiplies in linear light, so a 0.4 tint darkens like 0.13; tint_overlay now passes tint.linear_to_srgb() there.
+- Tried AgX first: it pushed greens to olive-yellow and made ashen land and living land too alike. ACES (as before) kept them apart.
+- Meshy materials come with metallic 1.0 and a metal map; Palette makes nothing metal.
