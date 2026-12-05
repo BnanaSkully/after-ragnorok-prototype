@@ -57,6 +57,13 @@ func _initialize() -> void:
 				for r in s.relations:
 					if r.can_propose() and (best == null or r.accept_chance() > best.accept_chance()): best = r
 				if best != null: best.propose_pact()
+			# Sunna's Court (court.gd): meet her trial, petition, whisper about an AI holding her, else gift
+			var court = s.court
+			var ch = court.protector()
+			if court.trial_problem() == "": s.player_meet_trial()
+			elif court.petition_problem(s.player) == "": s.player_court_petition()
+			elif ch != null and ch != s.player and court.whisper_problem(s.player, ch, false) == "": s.player_court_whisper(ch.name, false)
+			elif court.gift_problem(s.player) == "": s.player_court_gift()
 			if s.player.walls < 2 and s.player.industry >= GameState.WALL_COST and s.turn >= 8: s.player_build_walls()
 			elif s.gold_change(s.player) >= GameState.ARMY_GOLD: s.player_build_unit()
 			for key in GameState.Buildings.LIST: s.player_build_building(key)
